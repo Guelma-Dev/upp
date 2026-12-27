@@ -21,12 +21,38 @@ import java.util.Set;
 final class Notify {
     private static final String CHANNEL = "upp_notifs";
 
+    static final String CH_ANN = "announcements";
+
     static void ensureChannel(Context c) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        if (nm == null || nm.getNotificationChannel(CHANNEL) != null) return;
-        NotificationChannel ch = new NotificationChannel(CHANNEL, "تنبيهات جامعتي",
-                NotificationManager.IMPORTANCE_DEFAULT);
-        nm.createNotificationChannel(ch);
+        if (nm == null) return;
+        if (nm.getNotificationChannel(CHANNEL) == null)
+            nm.createNotificationChannel(new NotificationChannel(CHANNEL,
+                    "تنبيهات جامعتي", NotificationManager.IMPORTANCE_DEFAULT));
+        if (nm.getNotificationChannel(CH_ANN) == null)
+            nm.createNotificationChannel(new NotificationChannel(CH_ANN,
+                    "الإعلانات", NotificationManager.IMPORTANCE_DEFAULT));
+    }
+
+    /** إشعار FCM وارد من المسؤول. */
+    static void showPush(Context c, String title, String body) {
+        boolean on = c.getSharedPreferences("upp_settings", Context.MODE_PRIVATE)
+                .getBoolean("notifications", true);
+        if (!on) return;
+        ensureChannel(c);
+        Intent open = new Intent(c, MainActivity.class);
+        PendingIntent pi = PendingIntent.getActivity(c, 8, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification n = new Notification.Builder(c, CH_ANN)
+                .setSmallIcon(R.drawable.ic_notif)
+                .setContentTitle(title.isEmpty() ? "بوابة الطالب" : title)
+                .setContentText(body)
+                .setStyle(new Notification.BigTextStyle().bigText(body))
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build();
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm != null) nm.notify((int) (System.currentTimeMillis() & 0xffff), n);
     }
 
     /** بعد جلب PMS: إشعار محلي لكل تنبيه جديد لم يشاهد من قبل. */

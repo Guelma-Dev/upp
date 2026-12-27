@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "46793369321",
+    "project_id": "upp-app-a50bb",
+    "storage_bucket": "upp-app-a50bb.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:46793369321:android:de1e0b0ad2377ac9837278",
+        "android_client_info": {
+          "package_name": "dz.guelma.upp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCHcQs32kwe0-NJ6tZkXzPd0aT6rPWlc5I"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

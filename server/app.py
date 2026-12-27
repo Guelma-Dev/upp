@@ -5,7 +5,9 @@
 ولا يصله اسم ولا رقم تسجيل أبدا — معرف تثبيت عشوائي ونسخة وولاية فقط.
 
 التشغيل: ADMIN_PASSWORD=... python3 app.py  (المنفذ من PORT، افتراضي 8080)
-النشر: Render خدمة ويب بايثون، القرص أو DATABASE_PATH لملف SQLite.
+النشر: Render خدمة ويب بايثون. البيانات في Neon Postgres عبر
+DATABASE_URL في متغيرات Render فقط (كيما وجبات الجامعة) حتى لا تتصفر
+عند إعادة التشغيل؛ بلا DATABASE_URL يرجع لملف SQLite محلي للتطوير.
 FCM اختياري: FCM_PROJECT_ID + GOOGLE_APPLICATION_CREDENTIALS (ملف مفتاح
 خدمة) وPyJWT/cryptography في requirements.txt؛ بلا ذلك تسجل الإعلانات
 والإشعارات ويصل الإعلان بشريط التطبيق عند الجلب.
@@ -21,28 +23,58 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 DB_PATH = os.environ.get("DATABASE_PATH", os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "upp-admin.db"))
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 FCM_PROJECT_ID = os.environ.get("FCM_PROJECT_ID", "")
 FCM_TOPIC = "upp-announcements"
 
+SCHEMA = """
+    CREATE TABLE IF NOT EXISTS events(
+        install_id TEXT, event TEXT, version TEXT, version_code INTEGER,
+        wilaya TEXT, day TEXT, ts BIGINT);
+    CREATE TABLE IF NOT EXISTS announcements(
+        id {serial}, title TEXT, body TEXT, ts BIGINT);
+    CREATE TABLE IF NOT EXISTS notifications(
+        id {serial}, title TEXT, body TEXT, pushed INTEGER, ts BIGINT);
+    CREATE TABLE IF NOT EXISTS support(
+        id {serial}, install_id TEXT, text TEXT, ts BIGINT);
+"""
+
+
+class Conn:
+    """واجهة موحدة: Neon Postgres إن ضبط DATABASE_URL، وإلا SQLite محلي."""
+
+    def __init__(self):
+        self.pg = bool(DATABASE_URL)
+        if self.pg:
+            import psycopg2
+            import psycopg2.extras
+            self.raw = psycopg2.connect(DATABASE_URL)
+            self.cur = self.raw.cursor(
+                cursor_factory=psycopg2.extras.RealDictCursor)
+            self.cur.execute(SCHEMA.format(serial="SERIAL PRIMARY KEY"))
+            self.raw.commit()
+        else:
+            self.raw = sqlite3.connect(DB_PATH)
+            self.raw.row_factory = sqlite3.Row
+            self.raw.executescript(
+                SCHEMA.format(serial="INTEGER PRIMARY KEY AUTOINCREMENT"))
+
+    def execute(self, sql, params=()):
+        if self.pg:
+            self.cur.execute(sql.replace("?", "%s"), params)
+            return self.cur
+        return self.raw.execute(sql, params)
+
+    def commit(self):
+        self.raw.commit()
+
+    def close(self):
+        self.raw.close()
+
 
 def db():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    conn.executescript("""
-        CREATE TABLE IF NOT EXISTS events(
-            install_id TEXT, event TEXT, version TEXT, version_code INTEGER,
-            wilaya TEXT, day TEXT, ts INTEGER);
-        CREATE TABLE IF NOT EXISTS announcements(
-            id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, body TEXT, ts INTEGER);
-        CREATE TABLE IF NOT EXISTS notifications(
-            id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, body TEXT,
-            pushed INTEGER, ts INTEGER);
-        CREATE TABLE IF NOT EXISTS support(
-            id INTEGER PRIMARY KEY AUTOINCREMENT, install_id TEXT,
-            text TEXT, ts INTEGER);
-    """)
-    return conn
+    return Conn()
 
 
 def fcm_send(title, body):
@@ -146,8 +178,10 @@ class Handler(BaseHTTPRequestHandler):
         # أحدث نسخة لكل تثبيت وولايته الأخيرة
         versions, wilayas = {}, {}
         for r in conn.execute(
-                "SELECT install_id, version, wilaya, MAX(ts) FROM events "
-                "GROUP BY install_id"):
+                "SELECT version, wilaya FROM ("
+                "SELECT version, wilaya, ROW_NUMBER() OVER ("
+                "PARTITION BY install_id ORDER BY ts DESC) rn FROM events"
+                ") latest WHERE rn=1"):
             v = r["version"] or "غير معروفة"
             versions[v] = versions.get(v, 0) + 1
             w = (r["wilaya"] or "").strip() or "غير معروفة"
@@ -210,7 +244,8 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8080"))
     db().close()
-    print(f"upp-admin server on :{port} (admin password "
+    print(f"upp-admin server on :{port} (db "
+          f"{'neon' if DATABASE_URL else 'sqlite-local'}, admin password "
           f"{'set' if ADMIN_PASSWORD else 'MISSING'}, fcm "
           f"{'configured' if FCM_PROJECT_ID else 'not configured'})")
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
