@@ -55,6 +55,42 @@ final class Notify {
         if (nm != null) nm.notify((int) (System.currentTimeMillis() & 0xffff), n);
     }
 
+    /** إشعارات خادم المسؤول: الجديد منها إشعار محلي وشارة، ولو غاب FCM. */
+    static void scanServer(Context c, JSONArray rows) {
+        if (rows == null) return;
+        SharedPreferences p = c.getSharedPreferences(
+                "upp_notify", Context.MODE_PRIVATE);
+        Set<String> seen = new HashSet<>(
+                p.getStringSet("srv_seen", new HashSet<>()));
+        boolean first = !p.getBoolean("srv_seeded", false);
+        int fresh = 0;
+        for (int i = rows.length() - 1; i >= 0; i--) {
+            JSONObject o = rows.optJSONObject(i);
+            if (o == null) continue;
+            String key = "srv-" + o.optLong("id");
+            if (seen.contains(key)) continue;
+            seen.add(key);
+            if (!first) {
+                fresh++;
+                showPush(c, o.optString("title"), o.optString("body"));
+            }
+        }
+        p.edit().putStringSet("srv_seen", seen)
+                .putBoolean("srv_seeded", true)
+                .putInt("srv_unseen", p.getInt("srv_unseen", 0) + fresh)
+                .apply();
+    }
+
+    static int serverUnseen(Context c) {
+        return c.getSharedPreferences("upp_notify", Context.MODE_PRIVATE)
+                .getInt("srv_unseen", 0);
+    }
+
+    static void clearServerUnseen(Context c) {
+        c.getSharedPreferences("upp_notify", Context.MODE_PRIVATE)
+                .edit().putInt("srv_unseen", 0).apply();
+    }
+
     /** بعد جلب PMS: إشعار محلي لكل تنبيه جديد لم يشاهد من قبل. */
     static void scanPms(Context c) {
         boolean on = c.getSharedPreferences("upp_settings", Context.MODE_PRIVATE)

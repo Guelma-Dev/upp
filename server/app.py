@@ -12,7 +12,9 @@ FCM اختياري: FCM_PROJECT_ID + GOOGLE_APPLICATION_CREDENTIALS (ملف مف
 خدمة) وPyJWT/cryptography في requirements.txt؛ بلا ذلك تسجل الإعلانات
 والإشعارات ويصل الإعلان بشريط التطبيق عند الجلب.
 """
+import hashlib
 import hmac
+import secrets
 import json
 import os
 import sqlite3
@@ -25,6 +27,9 @@ DB_PATH = os.environ.get("DATABASE_PATH", os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "upp-admin.db"))
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
+# رمز مطالبة مرة واحدة: يولد عند النشر ويوضع في متغيرات Render وفي
+# local-secrets.properties عند البناء فقط، ولا ينشر في المستودع أبدا.
+ADMIN_CLAIM_CODE = os.environ.get("ADMIN_CLAIM_CODE", "")
 FCM_PROJECT_ID = os.environ.get("FCM_PROJECT_ID", "")
 FCM_TOPIC = "upp-announcements"
 
@@ -38,6 +43,8 @@ SCHEMA = """
         id {serial}, title TEXT, body TEXT, pushed INTEGER, ts BIGINT);
     CREATE TABLE IF NOT EXISTS support(
         id {serial}, install_id TEXT, text TEXT, ts BIGINT);
+    CREATE TABLE IF NOT EXISTS admin_auth(
+        id INTEGER PRIMARY KEY, salt TEXT, hash TEXT, ts BIGINT);
 """
 
 
@@ -134,15 +141,34 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return {}
 
-    def is_admin(self):
+    def claimed(self, conn):
+        return conn.execute(
+            "SELECT salt,hash FROM admin_auth WHERE id=1").fetchone()
+
+    def is_admin(self, conn=None):
         given = self.headers.get("X-Admin-Password", "")
-        return bool(ADMIN_PASSWORD) and hmac.compare_digest(given, ADMIN_PASSWORD)
+        if not given:
+            return False
+        row = self.claimed(conn) if conn is not None else None
+        if row:
+            digest = hashlib.pbkdf2_hmac(
+                "sha256", given.encode(), bytes.fromhex(row["salt"]),
+                120000).hex()
+            return hmac.compare_digest(digest, row["hash"])
+        return bool(ADMIN_PASSWORD) and hmac.compare_digest(
+            given, ADMIN_PASSWORD)
 
     def do_GET(self):
         conn = db()
         try:
             if self.path == "/health":
                 return self.reply(200, {"ok": True})
+            if self.path == "/api/notifications":
+                rows = conn.execute(
+                    "SELECT id,title,body,ts FROM notifications "
+                    "ORDER BY id DESC LIMIT 20").fetchall()
+                return self.reply(200, {"ok": True, "notifications": [
+                    dict(r) for r in rows]})
             if self.path == "/api/announcements":
                 rows = conn.execute(
                     "SELECT id,title,body FROM announcements "
@@ -151,7 +177,7 @@ class Handler(BaseHTTPRequestHandler):
                     {"id": "srv-" + str(r["id"]), "title": r["title"],
                      "body": r["body"]} for r in rows]})
             if self.path in ("/api/admin/stats", "/api/admin/support"):
-                if not self.is_admin():
+                if not self.is_admin(conn):
                     return self.reply(401, {"ok": False, "error": "auth"})
                 if self.path == "/api/admin/support":
                     rows = conn.execute(
@@ -217,9 +243,56 @@ class Handler(BaseHTTPRequestHandler):
                               int(time.time())))
                 conn.commit()
                 return self.reply(200, {"ok": True})
+            if self.path == "/api/admin/claim":
+                # مطالبة مرة واحدة من تطبيق المسؤول: رمز المطالبة يثبت
+                # أن الطلب من نسخته، وكلمته تخزن بهاش مملح في Neon.
+                password = str(data.get("password", ""))
+                code = str(data.get("claimCode", ""))
+                if len(password) < 6:
+                    return self.reply(400, {"ok": False, "error": "short"})
+                row = self.claimed(conn)
+                if row:
+                    digest = hashlib.pbkdf2_hmac(
+                        "sha256", password.encode(),
+                        bytes.fromhex(row["salt"]), 120000).hex()
+                    ok = hmac.compare_digest(digest, row["hash"])
+                    return self.reply(200 if ok else 401,
+                                      {"ok": ok, "claimed": True})
+                if not ADMIN_CLAIM_CODE or not hmac.compare_digest(
+                        code, ADMIN_CLAIM_CODE):
+                    return self.reply(401, {"ok": False, "error": "claim"})
+                salt = secrets.token_hex(16)
+                digest = hashlib.pbkdf2_hmac(
+                    "sha256", password.encode(), bytes.fromhex(salt),
+                    120000).hex()
+                conn.execute(
+                    "INSERT INTO admin_auth(id,salt,hash,ts) VALUES(1,?,?,?)",
+                    (salt, digest, int(time.time())))
+                conn.commit()
+                return self.reply(200, {"ok": True, "claimed": True})
+            if self.path == "/api/admin/password":
+                if not self.is_admin(conn):
+                    return self.reply(401, {"ok": False, "error": "auth"})
+                password = str(data.get("password", ""))
+                if len(password) < 6:
+                    return self.reply(400, {"ok": False, "error": "short"})
+                salt = secrets.token_hex(16)
+                digest = hashlib.pbkdf2_hmac(
+                    "sha256", password.encode(), bytes.fromhex(salt),
+                    120000).hex()
+                if self.claimed(conn):
+                    conn.execute(
+                        "UPDATE admin_auth SET salt=?,hash=?,ts=? WHERE id=1",
+                        (salt, digest, int(time.time())))
+                else:
+                    conn.execute(
+                        "INSERT INTO admin_auth(id,salt,hash,ts) "
+                        "VALUES(1,?,?,?)", (salt, digest, int(time.time())))
+                conn.commit()
+                return self.reply(200, {"ok": True})
             if self.path in ("/api/admin/announcements",
                              "/api/admin/notifications"):
-                if not self.is_admin():
+                if not self.is_admin(conn):
                     return self.reply(401, {"ok": False, "error": "auth"})
                 title = str(data.get("title", "")).strip()[:120]
                 body = str(data.get("body", "")).strip()[:500]

@@ -112,6 +112,40 @@ final class Stats {
         } catch (Exception e) { done.onDone(null, "error"); }
     }
 
+    /** مطالبة مرة واحدة: تثبيت كلمة مرور المسؤول على الخادم بهاش في Neon. */
+    static void claimAdmin(Context c, Done done) {
+        try {
+            JSONObject b = new JSONObject();
+            b.put("password", Admin.sessionPassword());
+            b.put("claimCode", ClaimSecret.VALUE);
+            call(c, "POST", "/api/admin/claim", b, done);
+        } catch (Exception e) { done.onDone(null, "error"); }
+    }
+
+    /** تغيير كلمة مرور المسؤول على الخادم بعد إثبات الحالية. */
+    static void changeAdminPassword(Context c, String next, Done done) {
+        try {
+            JSONObject b = new JSONObject();
+            b.put("password", next);
+            call(c, "POST", "/api/admin/password", b, done);
+        } catch (Exception e) { done.onDone(null, "error"); }
+    }
+
+    /** إشعارات المسؤول من الخادم: تصل داخل التطبيق ولو غاب FCM. */
+    static void fetchNotifications(Context c, Done done) {
+        call(c, "GET", "/api/notifications", null, done);
+    }
+
+    /** رسالة دعم من الطالب تصل لقسم المسؤول عبر الخادم. */
+    static void sendSupport(Context c, String text, Done done) {
+        try {
+            JSONObject b = new JSONObject();
+            b.put("installId", installId(c));
+            b.put("text", text);
+            call(c, "POST", "/api/support", b, done);
+        } catch (Exception e) { done.onDone(null, "error"); }
+    }
+
     /** رسائل الدعم الواردة للمسؤول من الخادم. */
     static void fetchSupport(Context c, Done done) {
         call(c, "GET", "/api/admin/support", null, done);

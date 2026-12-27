@@ -33,6 +33,15 @@ mkdir -p build/gen/dz/guelma/upp
 printf 'package dz.guelma.upp;\n\n/** مولد من local-secrets.properties وقت البناء — لا يحرر ولا يرفع. */\nfinal class GsSecret {\n    static final String VALUE = "%s";\n}\n' \
   "$GS_ESCAPED" > build/gen/dz/guelma/upp/GsSecret.java
 unset GS_SECRET_VALUE GS_ESCAPED
+# رمز مطالبة المسؤول مرة واحدة من نفس الملف المحلي (admin.claim):
+CLAIM_VALUE=""
+if [ -f local-secrets.properties ]; then
+  CLAIM_VALUE="$(sed -n 's/^admin\.claim=//p' local-secrets.properties | tr -d '\r' || true)"
+fi
+CLAIM_ESCAPED="$(printf '%s' "$CLAIM_VALUE" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+printf 'package dz.guelma.upp;\n\n/** مولد من local-secrets.properties وقت البناء — لا يحرر ولا يرفع. */\nfinal class ClaimSecret {\n    static final String VALUE = "%s";\n}\n' \
+  "$CLAIM_ESCAPED" > build/gen/dz/guelma/upp/ClaimSecret.java
+unset CLAIM_VALUE CLAIM_ESCAPED
 # Firebase: فك AARs المضمنة (classes.jar + res) كيما وجبات الجامعة
 python3 - <<'PYEOF'
 import zipfile, glob, os, json

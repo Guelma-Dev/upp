@@ -4,7 +4,10 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.Editable;
@@ -135,6 +138,7 @@ public class MainActivity extends Activity {
         Updater.check(this, updateCallback());
         Stats.reportAsync(this);
         Push.init(this);
+        fetchServerNotifications();
         Stats.fetchAnnouncements(this, (r, err) -> {
             org.json.JSONArray srv = Stats.announcementsOf(r);
             if (srv.length() > 0) {
@@ -975,7 +979,18 @@ public class MainActivity extends Activity {
     }
 
     private int notifCount() {
-        return Campus.pmsRows(this, "get_all_notifications").length();
+        return Campus.pmsRows(this, "get_all_notifications").length()
+                + Notify.serverUnseen(this);
+    }
+
+    /** إشعارات المسؤول من الخادم: الجديد إشعار محلي وشارة عند الجلب. */
+    private void fetchServerNotifications() {
+        Stats.fetchNotifications(this, (r, err) -> {
+            if (err == null && r != null) {
+                Notify.scanServer(this, r.optJSONArray("notifications"));
+                if (backStack.isEmpty() && current == 0) select(0);
+            }
+        });
     }
 
     /** معدل آخر كشف نقاط منشور، فارغ إن لا كشف. */
@@ -2465,13 +2480,29 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Ui.dp(this, 54), Ui.dp(this, 54));
         bp.setMarginEnd(Ui.dp(this, 16));
         row.addView(box, bp);
-        row.addView(Ui.text(this, title, 16.5f, Ui.bold(this), Ui.INK),
-                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        if (pillText != null && !pillText.isEmpty()) {
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        TextView titleView = Ui.text(this, title, 16.5f, Ui.bold(this), Ui.INK);
+        titleView.setSingleLine(true);
+        titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        tx.addView(titleView);
+        boolean longValue = pillText != null && pillText.length() > 14;
+        if (longValue) {
+            TextView sub = Ui.text(this, pillText, 13.5f, Ui.med(this), Ui.MUTED);
+            LinearLayout.LayoutParams subP = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            subP.topMargin = Ui.dp(this, 3);
+            tx.addView(sub, subP);
+        }
+        row.addView(tx, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        if (pillText != null && !pillText.isEmpty() && !longValue) {
             TextView pill = Ui.text(this, pillText, 13.5f, Ui.bold(this), Ui.MUTED);
             pill.setGravity(Gravity.CENTER);
             pill.setBackground(Ui.card(Color.WHITE, Ui.BORDER, 999, this));
-            pill.setPadding(Ui.dp(this, 26), Ui.dp(this, 10), Ui.dp(this, 26), Ui.dp(this, 10));
+            pill.setSingleLine(true);
+            pill.setPadding(Ui.dp(this, 18), Ui.dp(this, 10), Ui.dp(this, 18), Ui.dp(this, 10));
             row.addView(pill);
         } else {
             Icons chev = new Icons(this, Icons.CHEV, Ui.INK, 2f);
@@ -4340,6 +4371,29 @@ public class MainActivity extends Activity {
     private View notificationsBody() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
+        Notify.clearServerUnseen(this);
+        LinearLayout srvBox = new LinearLayout(this);
+        srvBox.setOrientation(LinearLayout.VERTICAL);
+        col.addView(srvBox);
+        Stats.fetchNotifications(this, (r, err) -> {
+            JSONArray rows = r == null ? null : r.optJSONArray("notifications");
+            if (err != null || rows == null || rows.length() == 0) return;
+            Notify.scanServer(this, rows);
+            Notify.clearServerUnseen(this);
+            section(srvBox, "إشعارات بوابة الطالب", "");
+            LinearLayout list = whiteCard();
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject o = rows.optJSONObject(i);
+                if (o == null) continue;
+                if (i > 0) divider(list);
+                String when = new SimpleDateFormat("yyyy-MM-dd HH:mm",
+                        Locale.US).format(new java.util.Date(o.optLong("ts") * 1000L));
+                addRow(list, Icons.BELL,
+                        o.optString("title").isEmpty() ? "إشعار" : o.optString("title"),
+                        o.optString("body") + " · " + when, "", true);
+            }
+            srvBox.addView(list);
+        });
         JSONArray notifs = Campus.pmsRows(this, "get_all_notifications");
         section(col, "إشعارات جامعتي", notifs.length() > 0 ? String.valueOf(notifs.length()) : "");
         if (notifs.length() == 0) {
@@ -4379,6 +4433,223 @@ public class MainActivity extends Activity {
     private JSONObject adminStats;
     private String adminStatsError;
 
+
+    /** بطاقة منقطة كيما مسؤول وجبات الجامعة: خلفية مدورة ونقاط خفيفة. */
+    private class DottedLayout extends LinearLayout {
+        private final int fill;
+        private final float radiusDp;
+        DottedLayout(int fill, float radiusDp) {
+            super(MainActivity.this);
+            this.fill = fill;
+            this.radiusDp = radiusDp;
+            setWillNotDraw(false);
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            float r = Ui.dp(MainActivity.this, radiusDp);
+            paint.setColor(fill);
+            canvas.drawRoundRect(new RectF(0, 0, getWidth(), getHeight()), r, r, paint);
+            paint.setColor(fill == Ui.INK
+                    ? Color.argb(46, 255, 255, 255) : Color.argb(30, 20, 19, 17));
+            float step = Ui.dp(MainActivity.this, 17);
+            float dot = Ui.dp(MainActivity.this, 1.4f);
+            for (float y = step / 2; y < getHeight(); y += step)
+                for (float x = step / 2; x < getWidth(); x += step)
+                    canvas.drawCircle(x, y, dot, paint);
+            super.onDraw(canvas);
+        }
+    }
+
+    private int distTab = 0;
+
+    /** بطاقات أرقام كبيرة 2×2 كيما مسؤول الوجبات. */
+    private void adminStatCards(LinearLayout col, JSONObject st) {
+        long installs = st == null ? -1 : st.optLong("installs");
+        long logins = st == null ? -1 : st.optLong("loginsToday");
+        long week = st == null ? -1 : st.optLong("activeWeek");
+        long wilayas = st == null || st.optJSONObject("wilayas") == null ? -1
+                : st.optJSONObject("wilayas").length();
+        String[][] cards = {
+                {"إجمالي التثبيتات", installs < 0 ? "—" : String.valueOf(installs),
+                        "كل من ثبت التطبيق", "1"},
+                {"نشطون اليوم", logins < 0 ? "—" : String.valueOf(logins),
+                        "فتحوا التطبيق اليوم", "0"},
+                {"نشطون آخر 7 أيام", week < 0 ? "—" : String.valueOf(week),
+                        "فتحوا التطبيق هذا الأسبوع", "0"},
+                {"ولايات فيها طلبة", wilayas < 0 ? "—" : String.valueOf(wilayas),
+                        "توزيع الطلبة حسب الولاية", "0"},
+        };
+        int[] icons = {Icons.GRID, Icons.USER, Icons.CALENDAR, Icons.BUILDING};
+        long[] vals = {installs, logins, week, wilayas};
+        for (int r = 0; r < 2; r++) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int i = r * 2; i < r * 2 + 2; i++) {
+                boolean dark = cards[i][3].equals("1");
+                DottedLayout card = new DottedLayout(dark ? Ui.INK : Color.WHITE, 26);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setElevation(Ui.dp(this, 2));
+                card.setPadding(Ui.dp(this, 17), Ui.dp(this, 16),
+                        Ui.dp(this, 17), Ui.dp(this, 16));
+                FrameLayout box = new FrameLayout(this);
+                box.setBackground(Ui.card(dark ? Color.WHITE : Ui.INK, 0, 14, this));
+                Icons icon = new Icons(this, icons[i], dark ? Ui.INK : Color.WHITE, 2f);
+                FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(
+                        Ui.dp(this, 24), Ui.dp(this, 24));
+                ip.gravity = Gravity.CENTER;
+                box.addView(icon, ip);
+                card.addView(box, new LinearLayout.LayoutParams(
+                        Ui.dp(this, 46), Ui.dp(this, 46)));
+                TextView lab = Ui.text(this, cards[i][0], 13.5f, Ui.bold(this),
+                        dark ? Color.rgb(210, 205, 192) : Ui.MUTED);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT);
+                lp.topMargin = Ui.dp(this, 13);
+                card.addView(lab, lp);
+                card.addView(Ui.text(this, cards[i][1], 36, Ui.black(this),
+                        dark ? Color.WHITE : Ui.INK));
+                TextView desc = Ui.text(this, cards[i][2], 12, Ui.med(this),
+                        dark ? Color.rgb(183, 178, 163) : Ui.FAINT);
+                LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT);
+                dp.topMargin = Ui.dp(this, 3);
+                card.addView(desc, dp);
+                float frac = installs > 0 && vals[i] >= 0
+                        ? Math.min(1f, vals[i] / (float) installs) : 0f;
+                LinearLayout track = new LinearLayout(this);
+                track.setOrientation(LinearLayout.HORIZONTAL);
+                track.setBackground(Ui.card(dark ? Color.rgb(58, 56, 50)
+                        : Ui.LINE, 0, 999, this));
+                View fillBar = new View(this);
+                fillBar.setBackground(Ui.card(dark ? Color.WHITE : Ui.INK,
+                        0, 999, this));
+                track.addView(fillBar, new LinearLayout.LayoutParams(
+                        0, Ui.dp(this, 5), Math.max(0.02f, frac)));
+                track.addView(new View(this), new LinearLayout.LayoutParams(
+                        0, Ui.dp(this, 5), Math.max(0.02f, 1f - frac)));
+                LinearLayout.LayoutParams trp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT);
+                trp.topMargin = Ui.dp(this, 12);
+                card.addView(track, trp);
+                LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                if (i > r * 2) cp.setMarginStart(Ui.dp(this, 11));
+                row.addView(card, cp);
+            }
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            rp.topMargin = Ui.dp(this, r == 0 ? 13 : 11);
+            col.addView(row, rp);
+        }
+    }
+
+    /** توزيع حسب النسخة/الولاية بأشرطة ونسب كيما مسؤول الوجبات. */
+    private void adminDistribution(LinearLayout col, JSONObject st) {
+        DottedLayout card = new DottedLayout(Color.WHITE, 26);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setElevation(Ui.dp(this, 2));
+        card.setPadding(Ui.dp(this, 18), Ui.dp(this, 16),
+                Ui.dp(this, 18), Ui.dp(this, 16));
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout box = new FrameLayout(this);
+        box.setBackground(Ui.card(Ui.INK, 0, 13, this));
+        Icons icon = new Icons(this, Icons.POINTS, Color.WHITE, 2f);
+        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(
+                Ui.dp(this, 22), Ui.dp(this, 22));
+        ip.gravity = Gravity.CENTER;
+        box.addView(icon, ip);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
+                Ui.dp(this, 42), Ui.dp(this, 42));
+        bp.setMarginEnd(Ui.dp(this, 12));
+        head.addView(box, bp);
+        head.addView(Ui.text(this, "التوزيع", 17, Ui.black(this), Ui.INK),
+                new LinearLayout.LayoutParams(0,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout toggle = new LinearLayout(this);
+        toggle.setOrientation(LinearLayout.HORIZONTAL);
+        toggle.setBackground(Ui.card(Ui.BEIGE, 0, 999, this));
+        toggle.setPadding(Ui.dp(this, 4), Ui.dp(this, 4),
+                Ui.dp(this, 4), Ui.dp(this, 4));
+        String[] names = {"حسب النسخة", "حسب الولاية"};
+        for (int i = 0; i < 2; i++) {
+            final int idx = i;
+            TextView t = Ui.text(this, names[i], 12.5f, Ui.bold(this),
+                    distTab == i ? Color.WHITE : Ui.MUTED);
+            t.setGravity(Gravity.CENTER);
+            if (distTab == i) t.setBackground(Ui.card(Ui.INK, 0, 999, this));
+            t.setPadding(Ui.dp(this, 14), Ui.dp(this, 7),
+                    Ui.dp(this, 14), Ui.dp(this, 7));
+            t.setOnClickListener(v -> { distTab = idx; dashFill(col); });
+            Ui.press(t);
+            toggle.addView(t);
+        }
+        head.addView(toggle);
+        card.addView(head);
+        JSONObject map = st == null ? null : st.optJSONObject(
+                distTab == 0 ? "versions" : "wilayas");
+        if (map == null || map.length() == 0) {
+            TextView empty = Ui.text(this, "لا معطيات بعد", 13.5f,
+                    Ui.med(this), Ui.MUTED);
+            LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            ep.topMargin = Ui.dp(this, 14);
+            card.addView(empty, ep);
+        } else {
+            long total = 0;
+            java.util.List<String> keys = new java.util.ArrayList<>();
+            java.util.Iterator<String> it = map.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                keys.add(k);
+                total += map.optLong(k);
+            }
+            keys.sort((a, b) -> Long.compare(map.optLong(b), map.optLong(a)));
+            for (String k : keys) {
+                long n = map.optLong(k);
+                int pct = total > 0 ? Math.round(100f * n / total) : 0;
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT);
+                rp.topMargin = Ui.dp(this, 14);
+                row.addView(Ui.text(this, k, 14, Ui.bold(this), Ui.INK),
+                        new LinearLayout.LayoutParams(Ui.dp(this, 74),
+                                LinearLayout.LayoutParams.WRAP_CONTENT));
+                LinearLayout track = new LinearLayout(this);
+                track.setOrientation(LinearLayout.HORIZONTAL);
+                track.setBackground(Ui.card(Ui.LINE, 0, 999, this));
+                View fillBar = new View(this);
+                fillBar.setBackground(Ui.card(Ui.INK, 0, 999, this));
+                track.addView(fillBar, new LinearLayout.LayoutParams(
+                        0, Ui.dp(this, 7), Math.max(0.02f, pct / 100f)));
+                track.addView(new View(this), new LinearLayout.LayoutParams(
+                        0, Ui.dp(this, 7), Math.max(0.02f, 1f - pct / 100f)));
+                LinearLayout.LayoutParams trp = new LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                trp.setMarginStart(Ui.dp(this, 10));
+                trp.setMarginEnd(Ui.dp(this, 10));
+                row.addView(track, trp);
+                row.addView(Ui.text(this, n + " · " + pct + "%", 13,
+                        Ui.bold(this), Ui.MUTED));
+                card.addView(row, rp);
+            }
+        }
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        cp.topMargin = Ui.dp(this, 11);
+        col.addView(card, cp);
+    }
+
     private View dashboardBody() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -4397,17 +4668,16 @@ public class MainActivity extends Activity {
             return;
         }
         // رأس أسود كيما مسؤول وجبات الجامعة
-        LinearLayout head = new LinearLayout(this);
+        DottedLayout head = new DottedLayout(Ui.INK, 28);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setBackground(Ui.card(Ui.INK, 0, 28, this));
         head.setElevation(Ui.dp(this, 3));
-        head.setPadding(Ui.dp(this, 20), Ui.dp(this, 16), Ui.dp(this, 20), Ui.dp(this, 16));
+        head.setPadding(Ui.dp(this, 20), Ui.dp(this, 18), Ui.dp(this, 20), Ui.dp(this, 18));
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(Ui.text(this, "قسم المسؤول", 19, Ui.black(this), Color.WHITE));
-        TextView sv = Ui.text(this, "بوابة الطالب · الإصدار "
-                + Updater.installedName(this), 12, Ui.med(this),
+        titles.addView(Ui.text(this, "مرحبا، المشرف", 22, Ui.black(this), Color.WHITE));
+        TextView sv = Ui.text(this, "لوحة التحكم الإدارية · الإصدار "
+                + Updater.installedName(this), 12.5f, Ui.med(this),
                 Color.rgb(183, 178, 163));
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -4421,18 +4691,7 @@ public class MainActivity extends Activity {
 
         JSONObject st = adminStats == null ? null
                 : adminStats.optJSONObject("stats");
-        statRow(col,
-                new int[]{Icons.GRID, Icons.USER, Icons.CALENDAR, Icons.BUILDING},
-                new String[]{
-                        st == null ? "—" : String.valueOf(st.optLong("installs")),
-                        st == null ? "—" : String.valueOf(st.optLong("loginsToday")),
-                        st == null ? "—" : String.valueOf(st.optLong("activeWeek")),
-                        st == null ? "—" : String.valueOf(
-                                st.optJSONObject("wilayas") == null ? 0
-                                        : st.optJSONObject("wilayas").length())},
-                new String[]{"إجمالي التثبيتات", "دخول اليوم",
-                        "نشطون آخر 7 أيام", "ولايات فيها طلبة"},
-                null);
+        adminStatCards(col, st);
 
         String[] tabs = {"نظرة عامة", "الإشعارات", "الدعم", "الإعلانات"};
         LinearLayout bar = new LinearLayout(this);
@@ -4497,11 +4756,11 @@ public class MainActivity extends Activity {
                             Toast.LENGTH_SHORT).show();
                     return;
                 }
-                if (Admin.setPassword(this, p)) dashFill(col);
+                if (Admin.setPassword(this, p)) claimThenFill(col);
                 else Toast.makeText(this, "كلمة المرور 6 أحرف فأكثر",
                         Toast.LENGTH_SHORT).show();
             } else if (Admin.unlock(this, p)) {
-                dashFill(col);
+                claimThenFill(col);
             } else {
                 pass.setText("");
                 Toast.makeText(this, "كلمة مرور غير صحيحة",
@@ -4510,6 +4769,19 @@ public class MainActivity extends Activity {
         });
         box.addView(open);
         return box;
+    }
+
+    /** أول دخول مسؤول يثبت كلمته على الخادم، وبعدها هي كلمة الخادم. */
+    private void claimThenFill(LinearLayout col) {
+        Stats.claimAdmin(this, (r, err) -> {
+            if (err != null)
+                Toast.makeText(this,
+                        "كلمة مرور الخادم غير مطابقة، الأرقام قد لا تظهر",
+                        Toast.LENGTH_LONG).show();
+            adminStats = null;
+            adminStatsError = null;
+            dashFill(col);
+        });
     }
 
     private EditText adminField(String hint) {
@@ -4580,8 +4852,7 @@ public class MainActivity extends Activity {
                     : "تعذر جلب الإحصائيات من الخادم");
             if (adminStatsError == null) loadAdminStats(col);
         } else {
-            adminBreakdown(col, "حسب النسخة", st.optJSONObject("versions"));
-            adminBreakdown(col, "حسب الولاية", st.optJSONObject("wilayas"));
+            adminDistribution(col, st);
         }
 
         section(col, "خادم المسؤول", "");
@@ -4716,10 +4987,20 @@ public class MainActivity extends Activity {
                         Toast.LENGTH_SHORT).show();
                 return;
             }
-            if (Admin.setPassword(this, pass.getText().toString())) {
-                Toast.makeText(this, "بدلت كلمة مرور المسؤول",
-                        Toast.LENGTH_SHORT).show();
-                goBack();
+            String next = pass.getText().toString();
+            if (next.length() >= 6) {
+                Stats.changeAdminPassword(this, next, (r, err) -> {
+                    if (err == null && Admin.setPassword(this, next)) {
+                        Toast.makeText(this, "بدلت كلمة مرور المسؤول",
+                                Toast.LENGTH_SHORT).show();
+                        adminStats = null;
+                        adminStatsError = null;
+                        goBack();
+                    } else {
+                        Toast.makeText(this, "تعذر تبديل كلمة مرور الخادم",
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
             } else {
                 Toast.makeText(this, "كلمة المرور 6 أحرف فأكثر",
                         Toast.LENGTH_SHORT).show();
@@ -4764,6 +5045,7 @@ public class MainActivity extends Activity {
                                     Toast.LENGTH_LONG).show();
                             title.setText("");
                             body.setText("");
+                            fetchServerNotifications();
                         }
                     });
         });
@@ -4879,10 +5161,26 @@ public class MainActivity extends Activity {
         box.addView(input, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
-        TextView save = adminButton("حفظ المسودة");
+        TextView save = adminButton("إرسال الرسالة");
         save.setOnClickListener(v -> {
-            prefs.edit().putString("draft", input.getText().toString()).apply();
-            Toast.makeText(this, "حفظت المسودة", Toast.LENGTH_SHORT).show();
+            String text = input.getText().toString().trim();
+            if (text.isEmpty()) {
+                Toast.makeText(this, "اكتب رسالتك أولا", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            save.setText("جاري الإرسال");
+            Stats.sendSupport(this, text, (r, err) -> {
+                save.setText("إرسال الرسالة");
+                if (err != null) {
+                    prefs.edit().putString("draft", text).apply();
+                    Toast.makeText(this, "تعذر الإرسال، حفظت كمسودة",
+                            Toast.LENGTH_LONG).show();
+                } else {
+                    prefs.edit().remove("draft").apply();
+                    input.setText("");
+                    Toast.makeText(this, "وصلت رسالتك", Toast.LENGTH_SHORT).show();
+                }
+            });
         });
         box.addView(save);
         col.addView(box);
