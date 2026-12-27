@@ -141,7 +141,11 @@ final class Updater {
         prefs(c).edit().putInt("failed_code", code).apply();
     }
 
-    interface Progress { void onDone(File apk, String error); }
+    interface Progress {
+        void onDone(File apk, String error);
+        default void onProgress(long done, long total) { }
+        default void onVerifying() { }
+    }
 
     /** تنزيل + تحقق حجم وSHA-256، ثم ملف جاهز لحوار تثبيت النظام. */
     static void download(Context c, JSONObject info, Progress cb) {
@@ -152,13 +156,30 @@ final class Updater {
             try {
                 HttpURLConnection conn = open(info.optString("apkUrl"));
                 if (conn == null) throw new Exception("redirect");
+                long total = info.optLong("size");
+                long done = 0;
+                int lastPct = -1;
                 try (InputStream in = conn.getInputStream();
                      FileOutputStream fos = new FileOutputStream(out)) {
                     byte[] buf = new byte[64 * 1024];
                     int n;
-                    while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
+                    while ((n = in.read(buf)) > 0) {
+                        fos.write(buf, 0, n);
+                        done += n;
+                        int pct = total > 0 ? (int) (done * 100 / total) : 0;
+                        if (pct != lastPct) {
+                            lastPct = pct;
+                            long d = done;
+                            if (c instanceof Activity)
+                                ((Activity) c).runOnUiThread(() -> cb.onProgress(d, total));
+                            else cb.onProgress(d, total);
+                        }
+                    }
                 }
-                if (out.length() != info.optLong("size")) throw new Exception("size");
+                if (c instanceof Activity)
+                    ((Activity) c).runOnUiThread(cb::onVerifying);
+                else cb.onVerifying();
+                if (out.length() != total) throw new Exception("size");
                 if (!sha256(out).equalsIgnoreCase(info.optString("sha256")))
                     throw new Exception("sha");
             } catch (Exception e) {

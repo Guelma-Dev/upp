@@ -1,9 +1,9 @@
 {
-  "versionCode": 24,
-  "versionName": "0.9.3",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.3-14e30f2b.apk",
-  "size": 2495345,
-  "sha256": "14e30f2b1c3492d7ecd3ffd61013b1530ae1542a3cd5864497f48e5fac6a4165",
+  "versionCode": 25,
+  "versionName": "0.9.4",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.4-0805e2d5.apk",
+  "size": 2499441,
+  "sha256": "0805e2d562af75bfa6dbf36aed7d3b8e1967386a76a6ceb9bf3e5ad661bd89dc",
   "mandatory": false,
-  "notes": "ربط إشعارات Firebase"
+  "notes": "إعدادات وحسابي كيما وجبات الجامعة وبطاقة تحديث بدائرة نسبة التنزيل"
 }

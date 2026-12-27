@@ -14,7 +14,7 @@ public final class Icons extends View {
             SETTINGS = 11, FILE = 12, LOGOUT = 13, CALENDAR = 14, CLOCK = 15,
             PIN = 16, CHECK = 17, WALLET = 18, BUS = 19, FOOD = 20, PERCENT = 21,
             BUILDING = 22, PEN = 23, BACK = 24, SUN = 25, MOON = 26, FORK = 27,
-            EYE = 28, EYE_OFF = 29;
+            EYE = 28, EYE_OFF = 29, SHIELD = 30, INFO = 31, LOCK = 32;
 
     private int kind;
     private final float strokeDp;
@@ -227,6 +227,29 @@ public final class Icons extends View {
                 path.cubicTo(8.8f, 19.2f, 5.5f, 17.2f, 2.5f, 12);
                 cv.drawCircle(12, 12, 3.2f, p);
                 if (kind == EYE_OFF) { path.moveTo(4, 20); path.lineTo(20, 4); }
+                break;
+            case SHIELD:
+                path.moveTo(12, 3.5f);
+                path.cubicTo(14.5f, 5.2f, 17, 5.8f, 19.5f, 5.8f);
+                path.lineTo(19.5f, 11.5f);
+                path.cubicTo(19.5f, 16.2f, 16.2f, 19.2f, 12, 20.8f);
+                path.cubicTo(7.8f, 19.2f, 4.5f, 16.2f, 4.5f, 11.5f);
+                path.lineTo(4.5f, 5.8f);
+                path.cubicTo(7, 5.8f, 9.5f, 5.2f, 12, 3.5f);
+                path.moveTo(8.8f, 11.8f); path.lineTo(11.2f, 14.2f); path.lineTo(15.4f, 9.4f);
+                break;
+            case INFO:
+                cv.drawCircle(12, 12, 8.4f, p);
+                cv.drawPoint(12, 8.2f, p);
+                path.moveTo(12, 11.4f); path.lineTo(12, 16.4f);
+                break;
+            case LOCK:
+                cv.drawRoundRect(new RectF(5.5f, 10.5f, 18.5f, 20), 2.5f, 2.5f, p);
+                path.moveTo(8.5f, 10.5f); path.lineTo(8.5f, 8);
+                path.cubicTo(8.5f, 5.6f, 10.1f, 4, 12, 4);
+                path.cubicTo(13.9f, 4, 15.5f, 5.6f, 15.5f, 8);
+                path.lineTo(15.5f, 10.5f);
+                cv.drawPoint(12, 15.2f, p);
                 break;
             default:
                 cv.drawCircle(12, 12, 7, p);

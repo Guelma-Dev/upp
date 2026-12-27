@@ -379,62 +379,106 @@ public class MainActivity extends Activity {
         };
     }
 
+    private static String mb(long bytes) {
+        return String.format(Locale.US, "%.1f", bytes / 1048576.0);
+    }
+
     private void showUpdateCard(JSONObject info, boolean mandatory) {
         if (updateOverlay != null || shellRef == null) return;
         FrameLayout dim = new FrameLayout(this);
         dim.setBackgroundColor(Color.argb(120, 20, 19, 17));
         dim.setTag(mandatory);
-        LinearLayout card = whiteCard();
-        card.setPadding(Ui.dp(this, 20), Ui.dp(this, 18), Ui.dp(this, 20), Ui.dp(this, 18));
-        card.addView(Ui.text(this, "تحديث متوفر", 19, Ui.black(this), Ui.INK));
+        LinearLayout card = mealsCard();
+        card.setPadding(Ui.dp(this, 24), Ui.dp(this, 26), Ui.dp(this, 24), Ui.dp(this, 22));
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        LogoView logo = new LogoView(this);
+        LinearLayout.LayoutParams logoP = new LinearLayout.LayoutParams(
+                Ui.dp(this, 76), Ui.dp(this, 76));
+        logoP.gravity = Gravity.CENTER_HORIZONTAL;
+        card.addView(logo, logoP);
+        logo.animateDraw(900, 120);
+
+        TextView title = Ui.text(this, "تحديث متوفر", 22, Ui.black(this), Ui.INK);
+        title.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams titleP = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        titleP.topMargin = Ui.dp(this, 16);
+        card.addView(title, titleP);
+
         String ver = info.optString("versionName", "");
-        String notes = info.optString("notes", "");
-        String meta = (ver.isEmpty() ? "" : "الإصدار " + ver)
-                + (notes.isEmpty() ? "" : " · " + notes);
-        if (!meta.isEmpty()) {
-            TextView mv = Ui.text(this, meta, 13, Ui.med(this), Ui.MUTED);
-            LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT);
-            mp.topMargin = Ui.dp(this, 6);
-            card.addView(mv, mp);
+        if (!ver.isEmpty()) {
+            TextView pill = Ui.text(this, "الإصدار " + ver, 13.5f, Ui.bold(this), Ui.INK);
+            pill.setGravity(Gravity.CENTER);
+            pill.setBackground(Ui.card(Ui.BEIGE, 0, 999, this));
+            pill.setPadding(Ui.dp(this, 16), Ui.dp(this, 6), Ui.dp(this, 16), Ui.dp(this, 6));
+            LinearLayout.LayoutParams pillP = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            pillP.gravity = Gravity.CENTER_HORIZONTAL;
+            pillP.topMargin = Ui.dp(this, 10);
+            card.addView(pill, pillP);
         }
-        TextView now = Ui.text(this, "تحديث الآن", 15, Ui.bold(this), Color.WHITE);
+        String notes = info.optString("notes", "");
+        if (!notes.isEmpty()) {
+            TextView nv = Ui.text(this, notes, 14, Ui.med(this), Ui.MUTED);
+            nv.setGravity(Gravity.CENTER);
+            nv.setLineSpacing(0, 1.5f);
+            LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            np.topMargin = Ui.dp(this, 12);
+            card.addView(nv, np);
+        }
+
+        // دائرة نسبة التنزيل
+        FrameLayout ringBox = new FrameLayout(this);
+        DownloadRing ring = new DownloadRing(this);
+        ringBox.addView(ring, new FrameLayout.LayoutParams(
+                Ui.dp(this, 138), Ui.dp(this, 138), Gravity.CENTER));
+        TextView pct = Ui.text(this, "0%", 30, Ui.black(this), Ui.INK);
+        pct.setGravity(Gravity.CENTER);
+        ringBox.addView(pct, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        LinearLayout.LayoutParams ringP = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 146));
+        ringP.topMargin = Ui.dp(this, 18);
+        ringBox.setVisibility(View.GONE);
+        card.addView(ringBox, ringP);
+
+        TextView status = Ui.text(this, "", 14.5f, Ui.bold(this), Ui.INK);
+        status.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams statusP = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        statusP.topMargin = Ui.dp(this, 10);
+        status.setVisibility(View.GONE);
+        card.addView(status, statusP);
+
+        TextView sizes = Ui.text(this, "", 13, Ui.med(this), Ui.MUTED);
+        sizes.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams sizesP = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        sizesP.topMargin = Ui.dp(this, 4);
+        sizes.setVisibility(View.GONE);
+        card.addView(sizes, sizesP);
+
+        TextView now = Ui.text(this, "تحديث الآن", 15.5f, Ui.bold(this), Color.WHITE);
         now.setGravity(Gravity.CENTER);
         now.setBackground(Ui.card(Ui.INK, 0, 999, this));
-        now.setPadding(Ui.dp(this, 22), Ui.dp(this, 13), Ui.dp(this, 22), Ui.dp(this, 13));
+        now.setPadding(Ui.dp(this, 22), Ui.dp(this, 15), Ui.dp(this, 22), Ui.dp(this, 15));
         LinearLayout.LayoutParams nowP = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        nowP.topMargin = Ui.dp(this, 16);
-        now.setOnClickListener(v -> {
-            now.setText("جاري التنزيل");
-            now.setEnabled(false);
-            Updater.download(this, info, (apk, error) -> {
-                if (apk != null) {
-                    Updater.install(this, apk);
-                } else {
-                    Updater.markFailed(this, info.optInt("versionCode"));
-                    Toast.makeText(this, "تعذر تنزيل التحديث",
-                            Toast.LENGTH_LONG).show();
-                    if (updateOverlay != null) {
-                        shellRef.removeView(updateOverlay);
-                        updateOverlay = null;
-                    }
-                }
-            });
-        });
-        Ui.press(now);
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        nowP.topMargin = Ui.dp(this, 20);
         card.addView(now, nowP);
+
+        TextView later = null;
         if (!mandatory) {
-            TextView later = Ui.text(this, "لاحقا", 14, Ui.bold(this), Ui.MUTED);
+            later = Ui.text(this, "لاحقا", 14.5f, Ui.bold(this), Ui.MUTED);
             later.setGravity(Gravity.CENTER);
-            later.setPadding(Ui.dp(this, 22), Ui.dp(this, 11),
-                    Ui.dp(this, 22), Ui.dp(this, 11));
+            later.setPadding(Ui.dp(this, 22), Ui.dp(this, 12),
+                    Ui.dp(this, 22), Ui.dp(this, 6));
             LinearLayout.LayoutParams laterP = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT);
-            laterP.topMargin = Ui.dp(this, 8);
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            laterP.topMargin = Ui.dp(this, 6);
             later.setOnClickListener(v -> {
                 shellRef.removeView(dim);
                 updateOverlay = null;
@@ -442,6 +486,56 @@ public class MainActivity extends Activity {
             Ui.press(later);
             card.addView(later, laterP);
         }
+        final TextView laterRef = later;
+        final long total = info.optLong("size");
+        Runnable[] startRef = new Runnable[1];
+        Runnable start = () -> {
+            now.setVisibility(View.GONE);
+            if (laterRef != null) laterRef.setVisibility(View.GONE);
+            ringBox.setVisibility(View.VISIBLE);
+            status.setVisibility(View.VISIBLE);
+            sizes.setVisibility(View.VISIBLE);
+            status.setTextColor(Ui.INK);
+            status.setText("جاري التنزيل");
+            ring.setFraction(0f);
+            pct.setText("0%");
+            sizes.setText("0.0 / " + mb(total) + " م.ب");
+            Updater.download(this, info, new Updater.Progress() {
+                @Override public void onProgress(long done, long tot) {
+                    float f = tot > 0 ? (float) done / tot : 0f;
+                    ring.setFraction(f);
+                    pct.setText(Math.round(f * 100) + "%");
+                    sizes.setText(mb(done) + " / " + mb(tot) + " م.ب");
+                }
+                @Override public void onVerifying() {
+                    ring.setFraction(1f);
+                    pct.setText("100%");
+                    status.setText("جاري التحقق");
+                }
+                @Override public void onDone(java.io.File apk, String error) {
+                    if (apk != null) {
+                        status.setText("جاهز للتثبيت");
+                        sizes.setText(mb(total) + " م.ب");
+                        now.setText("تثبيت");
+                        now.setVisibility(View.VISIBLE);
+                        now.setOnClickListener(v -> Updater.install(MainActivity.this, apk));
+                        Updater.install(MainActivity.this, apk);
+                    } else {
+                        Updater.markFailed(MainActivity.this, info.optInt("versionCode"));
+                        status.setTextColor(Ui.RED);
+                        status.setText("تعذر تنزيل التحديث");
+                        now.setText("إعادة المحاولة");
+                        now.setVisibility(View.VISIBLE);
+                        now.setOnClickListener(v -> startRef[0].run());
+                        if (laterRef != null) laterRef.setVisibility(View.VISIBLE);
+                    }
+                }
+            });
+        };
+        startRef[0] = start;
+        now.setOnClickListener(v -> start.run());
+        Ui.press(now);
+
         FrameLayout.LayoutParams cardP = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
@@ -451,6 +545,10 @@ public class MainActivity extends Activity {
         shellRef.addView(dim, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
+        card.setAlpha(0f);
+        card.setScaleX(0.94f);
+        card.setScaleY(0.94f);
+        card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(240).start();
     }
 
     /** شريط إعلان من announcements.json، يتسكر ويتذكر بمعرفه. */
@@ -2293,73 +2391,239 @@ public class MainActivity extends Activity {
         return scroll;
     }
 
+
+    // ================= إعدادات وحسابي كيما وجبات الجامعة بالضبط =================
+    /** بطاقة بيضاء مدورة كبيرة بحد بيج، كيما بطاقات إعدادات الوجبات. */
+    private LinearLayout mealsCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Ui.card(Color.WHITE, Ui.BORDER, 32, this));
+        card.setElevation(Ui.dp(this, 1.5f));
+        card.setPadding(Ui.dp(this, 18), Ui.dp(this, 6), Ui.dp(this, 18), Ui.dp(this, 6));
+        return card;
+    }
+
+    private void mealsSection(LinearLayout col, String title) {
+        TextView t = Ui.text(this, title, 20, Ui.black(this), Ui.INK);
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tp.topMargin = Ui.dp(this, 26);
+        tp.bottomMargin = Ui.dp(this, 12);
+        col.addView(t, tp);
+    }
+
+    /** بطاقة الحساب: مربع بيج مدور بأيقونة، الاسم، والإقامة/المستوى تحتها. */
+    private LinearLayout accountCard() {
+        LinearLayout card = mealsCard();
+        card.setPadding(Ui.dp(this, 18), Ui.dp(this, 18), Ui.dp(this, 18), Ui.dp(this, 18));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout box = new FrameLayout(this);
+        box.setBackground(Ui.card(Ui.BEIGE, Ui.BORDER, 18, this));
+        Icons icon = new Icons(this, Icons.USER, Ui.INK, 2.1f);
+        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 30));
+        ip.gravity = Gravity.CENTER;
+        box.addView(icon, ip);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Ui.dp(this, 64), Ui.dp(this, 64));
+        bp.setMarginEnd(Ui.dp(this, 16));
+        row.addView(box, bp);
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.addView(Ui.text(this, Identity.fullNameAr(this), 19, Ui.black(this), Ui.INK));
+        String sub = Services.residenceName(Services.residence(this));
+        if (sub.isEmpty()) {
+            JSONObject c = Identity.currentCard(this);
+            sub = Store.pick(c, "niveauLibelleLongAr", "ofLlFiliereArabe", "ofLlFiliere");
+        }
+        if (!sub.isEmpty()) {
+            TextView sv = Ui.text(this, sub, 14, Ui.med(this), Ui.MUTED);
+            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            sp.topMargin = Ui.dp(this, 4);
+            tx.addView(sv, sp);
+        }
+        row.addView(tx, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(row);
+        return card;
+    }
+
+    /** صف وجبات: مربع بيج مدور بالأيقونة، الاسم، وسهم أو حبة قيمة في الطرف. */
+    private LinearLayout mealsRow(LinearLayout list, int iconKind, String title,
+                                  String pillText, boolean last) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, Ui.dp(this, 14), 0, Ui.dp(this, 14));
+        FrameLayout box = new FrameLayout(this);
+        box.setBackground(Ui.card(Ui.BEIGE, Ui.BORDER, 16, this));
+        Icons icon = new Icons(this, iconKind, Ui.INK, 2f);
+        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(Ui.dp(this, 25), Ui.dp(this, 25));
+        ip.gravity = Gravity.CENTER;
+        box.addView(icon, ip);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Ui.dp(this, 54), Ui.dp(this, 54));
+        bp.setMarginEnd(Ui.dp(this, 16));
+        row.addView(box, bp);
+        row.addView(Ui.text(this, title, 16.5f, Ui.bold(this), Ui.INK),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        if (pillText != null && !pillText.isEmpty()) {
+            TextView pill = Ui.text(this, pillText, 13.5f, Ui.bold(this), Ui.MUTED);
+            pill.setGravity(Gravity.CENTER);
+            pill.setBackground(Ui.card(Color.WHITE, Ui.BORDER, 999, this));
+            pill.setPadding(Ui.dp(this, 26), Ui.dp(this, 10), Ui.dp(this, 26), Ui.dp(this, 10));
+            row.addView(pill);
+        } else {
+            Icons chev = new Icons(this, Icons.CHEV, Ui.INK, 2f);
+            row.addView(chev, new LinearLayout.LayoutParams(Ui.dp(this, 20), Ui.dp(this, 20)));
+        }
+        Ui.press(row);
+        list.addView(row);
+        if (!last) divider(list);
+        return row;
+    }
+
+    /** بطاقة الإصدار وفحص التحديث كيما الوجبات: عمودان وزر حبة. */
+    private LinearLayout versionCard() {
+        LinearLayout card = mealsCard();
+        card.setPadding(Ui.dp(this, 18), Ui.dp(this, 18), Ui.dp(this, 18), Ui.dp(this, 18));
+        LinearLayout cols = new LinearLayout(this);
+        cols.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        right.addView(Ui.text(this, "الإصدار", 13.5f, Ui.med(this), Ui.MUTED));
+        TextView ver = Ui.text(this, Updater.installedName(this), 21, Ui.black(this), Ui.INK);
+        LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vp.topMargin = Ui.dp(this, 6);
+        right.addView(ver, vp);
+        cols.addView(right, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        View sep = new View(this);
+        sep.setBackgroundColor(Ui.LINE);
+        LinearLayout.LayoutParams sepP = new LinearLayout.LayoutParams(1, Ui.dp(this, 52));
+        sepP.setMarginStart(Ui.dp(this, 14));
+        sepP.setMarginEnd(Ui.dp(this, 14));
+        cols.addView(sep, sepP);
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        left.addView(Ui.text(this, "آخر فحص للتحديث", 13.5f, Ui.med(this), Ui.MUTED));
+        long last = Updater.prefs(this).getLong("last_check", 0);
+        String when = last <= 0 ? "—" : new SimpleDateFormat("yyyy-MM-dd HH:mm",
+                Locale.US).format(new java.util.Date(last));
+        TextView wv = Ui.text(this, when, 16, Ui.bold(this), Ui.INK);
+        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        wp.topMargin = Ui.dp(this, 8);
+        left.addView(wv, wp);
+        cols.addView(left, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(cols);
+        TextView check = Ui.text(this, "فحص التحديث", 15.5f, Ui.bold(this), Ui.INK);
+        check.setGravity(Gravity.CENTER);
+        check.setBackground(Ui.card(Color.WHITE, Ui.BORDER, 999, this));
+        check.setPadding(Ui.dp(this, 22), Ui.dp(this, 15), Ui.dp(this, 22), Ui.dp(this, 15));
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cp.topMargin = Ui.dp(this, 18);
+        check.setOnClickListener(v -> {
+            check.setText("جاري الفحص");
+            Updater.checkNow(this, updateCallback(), () -> {
+                check.setText("فحص التحديث");
+                Toast.makeText(this, "لا تحديث متوفر", Toast.LENGTH_SHORT).show();
+            });
+        });
+        Ui.press(check);
+        card.addView(check, cp);
+        return card;
+    }
+
+    /** زر تسجيل الخروج حبة بيضاء كيما الوجبات. */
+    private LinearLayout logoutPill() {
+        LinearLayout pill = new LinearLayout(this);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER);
+        pill.setBackground(Ui.card(Color.WHITE, Ui.BORDER, 999, this));
+        pill.setElevation(Ui.dp(this, 1.5f));
+        pill.setPadding(Ui.dp(this, 22), Ui.dp(this, 16), Ui.dp(this, 22), Ui.dp(this, 16));
+        pill.addView(Ui.text(this, "تسجيل الخروج", 16, Ui.bold(this), Ui.INK));
+        Icons icon = new Icons(this, Icons.LOGOUT, Ui.INK, 2f);
+        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22));
+        ip.setMarginStart(Ui.dp(this, 12));
+        pill.addView(icon, ip);
+        pill.setOnClickListener(v -> {
+            Session.logout(this);
+            startActivity(new Intent(this, LoginActivity.class));
+            finish();
+        });
+        Ui.press(pill);
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        pp.topMargin = Ui.dp(this, 18);
+        pill.setLayoutParams(pp);
+        return pill;
+    }
+
+    private View privacyBody() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout card = mealsCard();
+        card.setPadding(Ui.dp(this, 18), Ui.dp(this, 16), Ui.dp(this, 18), Ui.dp(this, 16));
+        String[] lines = {
+                "بياناتك الجامعية تجلب من خوادم الوزارة وجامعتك مباشرة إلى هاتفك.",
+                "كلمة السر لا تخزن إلا في خزنة هاتفك إن فعلت تذكرني، ولا ترسل لأي خادم آخر.",
+                "إحصائيات الاستعمال مجهولة: نسخة التطبيق والولاية فقط، بلا اسم ولا رقم تسجيل.",
+                "إشعارات التطبيق تصل عبر Firebase بموضوع عام، بلا بيانات شخصية.",
+        };
+        for (int i = 0; i < lines.length; i++) {
+            TextView t = Ui.text(this, lines[i], 14.5f, Ui.med(this), Ui.INK);
+            t.setLineSpacing(0, 1.5f);
+            t.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
+            card.addView(t);
+            if (i < lines.length - 1) divider(card);
+        }
+        col.addView(card);
+        return col;
+    }
+
     // ================= حسابي =================
     private ScrollView account() {
         LinearLayout[] h = new LinearLayout[1];
         ScrollView scroll = scrollCol(h);
         LinearLayout col = h[0];
-        col.addView(Ui.text(this, "حسابي", 26, Ui.black(this), Ui.INK));
+        col.addView(Ui.text(this, "حسابي", 30, Ui.black(this), Ui.INK));
 
-        LinearLayout head = whiteCard();
-        head.setPadding(Ui.dp(this, 18), Ui.dp(this, 16), Ui.dp(this, 18), Ui.dp(this, 16));
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(avatar(Ui.dp(this, 56)));
-        LinearLayout titles = new LinearLayout(this);
-        titles.setOrientation(LinearLayout.VERTICAL);
-        titles.setPadding(Ui.dp(this, 14), 0, 0, 0);
-        titles.addView(Ui.text(this, Identity.fullNameAr(this), 17.5f, Ui.black(this), Ui.INK));
-        JSONObject card = Identity.currentCard(this);
-        String sub = Store.pick(card, "niveauLibelleLongAr", "ofLlFiliereArabe", "ofLlFiliere");
-        if (!sub.isEmpty()) {
-            TextView sv = Ui.text(this, sub, 12.5f, Ui.med(this), Ui.MUTED);
-            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            sp.topMargin = Ui.dp(this, 2);
-            titles.addView(sv, sp);
-        }
-        top.addView(titles);
-        head.addView(top);
-        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        hp.topMargin = Ui.dp(this, 14);
-        col.addView(head, hp);
+        mealsSection(col, "الحساب");
+        col.addView(accountCard());
 
-        section(col, "الملف الجامعي", "");
-        LinearLayout list = whiteCard();
+        mealsSection(col, "الملف الجامعي");
+        LinearLayout list = mealsCard();
         String group = Subjects.groupLine(this);
-        addRow(list, Icons.GRID, "المجموعة والفوج", group, "", false);
-        addRow(list, Icons.FILE, "تسجيلاتي", "", "", false)
+        mealsRow(list, Icons.GRID, "المجموعة والفوج", group, false);
+        mealsRow(list, Icons.FILE, "تسجيلاتي", "", false)
                 .setOnClickListener(v -> subScreen("تسجيلاتي", registrationsBody()));
-        addRow(list, Icons.CARD, "بطاقة الطالب", "", "", false)
+        mealsRow(list, Icons.CARD, "بطاقة الطالب", "", false)
                 .setOnClickListener(v -> select(2));
-        addRow(list, Icons.USER, "ملفي الشامل", "", "", false)
+        mealsRow(list, Icons.USER, "ملفي الشامل", "", true)
                 .setOnClickListener(v -> subScreen("ملفي الشامل", profileBody()));
-        if (Admin.isAdmin(this))
-            addRow(list, Icons.FILE, "قسم المسؤول", "", "", false)
-                    .setOnClickListener(v -> subScreen("قسم المسؤول", dashboardBody()));
-        addRow(list, Icons.PEN, "الدعم", "", "", false)
-                .setOnClickListener(v -> subScreen("الدعم", supportBody()));
-        addRow(list, Icons.SETTINGS, "الإعدادات", "", "", true)
-                .setOnClickListener(v -> subScreen("الإعدادات", settingsBody()));
         col.addView(list);
 
-        TextView logout = Ui.text(this, "تسجيل الخروج", 15, Ui.bold(this), Ui.RED);
-        logout.setGravity(Gravity.CENTER);
-        logout.setBackground(Ui.card(Color.WHITE, Ui.LINE, 18, this));
-        logout.setElevation(Ui.dp(this, 1.5f));
-        logout.setPadding(Ui.dp(this, 18), Ui.dp(this, 15), Ui.dp(this, 18), Ui.dp(this, 15));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+        mealsSection(col, "التطبيق");
+        LinearLayout app = mealsCard();
+        if (Admin.isAdmin(this))
+            mealsRow(app, Icons.SHIELD, "المسؤول", "", false)
+                    .setOnClickListener(v -> subScreen("قسم المسؤول", dashboardBody()));
+        mealsRow(app, Icons.INFO, "الدعم", "", false)
+                .setOnClickListener(v -> subScreen("الدعم", supportBody()));
+        mealsRow(app, Icons.SETTINGS, "الإعدادات", "", true)
+                .setOnClickListener(v -> subScreen("الإعدادات", settingsBody()));
+        col.addView(app);
+
+        LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = Ui.dp(this, 18);
-        logout.setOnClickListener(v -> {
-            Session.logout(this);
-            startActivity(new Intent(this, LoginActivity.class));
-            finish();
-        });
-        Ui.press(logout);
-        col.addView(logout, lp);
+        vp.topMargin = Ui.dp(this, 18);
+        col.addView(versionCard(), vp);
+        col.addView(logoutPill());
         return scroll;
     }
 
@@ -5088,59 +5352,56 @@ public class MainActivity extends Activity {
         col.setOrientation(LinearLayout.VERTICAL);
         android.content.SharedPreferences prefs =
                 getSharedPreferences("upp_settings", MODE_PRIVATE);
-        LinearLayout list = whiteCard();
-        String[][] rows = {
-                {"الإشعارات", "notifications"},
-                {"تذكير الحصص", "class_reminder"},
-                {"تذكير الامتحانات", "exam_reminder"},
-        };
-        for (int i = 0; i < rows.length; i++) {
-            String key = rows[i][1];
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(0, Ui.dp(this, 11), 0, Ui.dp(this, 11));
-            row.addView(Ui.text(this, rows[i][0], 14.5f, Ui.bold(this), Ui.INK),
-                    new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            TextView toggle = chip(prefs.getBoolean(key, true) ? "مفعلة" : "معطلة",
-                    prefs.getBoolean(key, true));
-            toggle.setOnClickListener(v -> {
-                boolean now = !prefs.getBoolean(key, true);
-                prefs.edit().putBoolean(key, now).apply();
-                toggle.setText(now ? "مفعلة" : "معطلة");
-                toggle.setBackground(Ui.card(now ? Ui.INK : Ui.BEIGE, 0, 999, this));
-                toggle.setTextColor(now ? Color.WHITE : Ui.INK);
-            });
-            Ui.press(toggle);
-            row.addView(toggle);
-            list.addView(row);
-            if (i < rows.length - 1) divider(list);
-        }
-        col.addView(list);
 
-        // قفل التطبيق
-        section(col, "قفل التطبيق", "");
-        LinearLayout lockList = whiteCard();
-        addRow(lockList, Icons.PIN, "رمز القفل",
-                AppLock.enabled(this) ? "مفعل" : "غير مفعل", "", false)
+        mealsSection(col, "الحساب");
+        col.addView(accountCard());
+
+        mealsSection(col, "الأمان");
+        LinearLayout lockList = mealsCard();
+        boolean lockOn = AppLock.enabled(this);
+        mealsRow(lockList, Icons.LOCK, "قفل التطبيق", lockOn ? "مفعّل" : "متوقف", !lockOn)
                 .setOnClickListener(v -> subScreen("رمز القفل", lockSetupBody()));
-        if (AppLock.enabled(this)) {
-            divider(lockList);
-            addRow(lockList, Icons.EYE_OFF, "إلغاء القفل", "", "", true)
+        if (lockOn)
+            mealsRow(lockList, Icons.EYE_OFF, "إلغاء القفل", "", true)
                     .setOnClickListener(v -> {
                         AppLock.disable(this);
                         Toast.makeText(this, "ألغي القفل", Toast.LENGTH_SHORT).show();
                         goBack();
                     });
-        }
         col.addView(lockList);
 
-        // التحديثات: قناة التجربة وفحص التحديث في قسم المسؤول فقط
-        section(col, "التحديثات", "");
-        LinearLayout updList = whiteCard();
-        addRow(updList, Icons.CHECK, "الإصدار الحالي",
-                Updater.installedName(this), "", true);
-        col.addView(updList);
+        mealsSection(col, "التطبيق");
+        LinearLayout list = mealsCard();
+        String[][] rows = {
+                {"الإشعارات", "notifications"},
+                {"تذكير الحصص", "class_reminder"},
+                {"تذكير الامتحانات", "exam_reminder"},
+        };
+        for (String[] r : rows) {
+            String key = r[1];
+            boolean on = prefs.getBoolean(key, true);
+            LinearLayout row = mealsRow(list, Icons.BELL, r[0],
+                    on ? "مفعلة" : "معطلة", false);
+            row.setOnClickListener(v -> {
+                boolean now = !prefs.getBoolean(key, true);
+                prefs.edit().putBoolean(key, now).apply();
+                ((TextView) row.getChildAt(2)).setText(now ? "مفعلة" : "معطلة");
+            });
+        }
+        if (Admin.isAdmin(this))
+            mealsRow(list, Icons.SHIELD, "المسؤول", "", false)
+                    .setOnClickListener(v -> subScreen("قسم المسؤول", dashboardBody()));
+        mealsRow(list, Icons.INFO, "الدعم", "", false)
+                .setOnClickListener(v -> subScreen("الدعم", supportBody()));
+        mealsRow(list, Icons.LOCK, "سياسة الخصوصية", "", true)
+                .setOnClickListener(v -> subScreen("سياسة الخصوصية", privacyBody()));
+        col.addView(list);
+
+        LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vp.topMargin = Ui.dp(this, 18);
+        col.addView(versionCard(), vp);
+        col.addView(logoutPill());
         return col;
     }
 
