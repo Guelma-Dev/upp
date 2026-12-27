@@ -133,6 +133,15 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{
                     android.Manifest.permission.POST_NOTIFICATIONS}, 41);
         Updater.check(this, updateCallback());
+        Stats.reportAsync(this);
+        Push.init(this);
+        Stats.fetchAnnouncements(this, (r, err) -> {
+            org.json.JSONArray srv = Stats.announcementsOf(r);
+            if (srv.length() > 0) {
+                announcements = srv;
+                if (backStack.isEmpty() && current == 0) select(0);
+            }
+        });
         maybeLock();
     }
 
@@ -251,6 +260,7 @@ public class MainActivity extends Activity {
     @Override protected void onStop() {
         super.onStop();
         wasStopped = true;
+        Admin.lock();
     }
 
     @Override protected void onResume() {
@@ -1427,8 +1437,9 @@ public class MainActivity extends Activity {
         addRow(c, Icons.GRID, "المجموعة والفوج", Subjects.groupLine(this), "", false);
         addRow(c, Icons.BUILDING, "بطاقة الإقامة", Services.residenceName(Services.residence(this)), "", false)
                 .setOnClickListener(v -> select(2));
-        addRow(c, Icons.FILE, "لوحة التحكم", "", "", false)
-                .setOnClickListener(v -> subScreen("لوحة التحكم", dashboardBody()));
+        if (Admin.isAdmin(this))
+            addRow(c, Icons.FILE, "قسم المسؤول", "", "", false)
+                    .setOnClickListener(v -> subScreen("قسم المسؤول", dashboardBody()));
         addRow(c, Icons.CALENDAR, "العطلة الأكاديمية", "", "", false)
                 .setOnClickListener(v -> subScreen("العطلة الأكاديمية", genericBody("conges", "لا عطلة أكاديمية مسجلة")));
         addRow(c, Icons.PEN, "طلب اعتراض", "", "", false)
@@ -2325,11 +2336,11 @@ public class MainActivity extends Activity {
                 .setOnClickListener(v -> select(2));
         addRow(list, Icons.USER, "ملفي الشامل", "", "", false)
                 .setOnClickListener(v -> subScreen("ملفي الشامل", profileBody()));
-        addRow(list, Icons.FILE, "لوحة التحكم", "", "", false)
-                .setOnClickListener(v -> subScreen("لوحة التحكم", dashboardBody()));
+        if (Admin.isAdmin(this))
+            addRow(list, Icons.FILE, "قسم المسؤول", "", "", false)
+                    .setOnClickListener(v -> subScreen("قسم المسؤول", dashboardBody()));
         addRow(list, Icons.PEN, "الدعم", "", "", false)
-                .setOnClickListener(v -> { dashTab = 2;
-                        subScreen("الدعم", dashboardBody()); });
+                .setOnClickListener(v -> subScreen("الدعم", supportBody()));
         addRow(list, Icons.SETTINGS, "الإعدادات", "", "", true)
                 .setOnClickListener(v -> subScreen("الإعدادات", settingsBody()));
         col.addView(list);
@@ -4096,19 +4107,32 @@ public class MainActivity extends Activity {
         return col;
     }
 
-    // ================= لوحة التحكم =================
+    // ================= قسم المسؤول =================
+    // لوحة التحكم نفسها معاد ترتيبها بتصميم مسؤول وجبات الجامعة:
+    // رأس أسود، بطاقات أرقام، تبويبات نظرة عامة/الإشعارات/الدعم/الإعلانات.
+    // يظهر لحساب المسؤول فقط ومحمي بكلمة مروره، ولا ينشر في أي سطح عام.
     private int dashTab = 0;
+    private JSONObject adminStats;
+    private String adminStatsError;
 
     private View dashboardBody() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
+        if (!Admin.isAdmin(this)) {
+            emptySmall(col, "غير متاح");
+            return col;
+        }
         dashFill(col);
         return col;
     }
 
     private void dashFill(LinearLayout col) {
         col.removeAllViews();
-        // ترويسة سوداء كيما داش بورد وجبات الجامعة
+        if (!Admin.unlocked()) {
+            col.addView(adminGate(col));
+            return;
+        }
+        // رأس أسود كيما مسؤول وجبات الجامعة
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
@@ -4117,49 +4141,36 @@ public class MainActivity extends Activity {
         head.setPadding(Ui.dp(this, 20), Ui.dp(this, 16), Ui.dp(this, 20), Ui.dp(this, 16));
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(Ui.text(this, Identity.fullNameAr(this), 19, Ui.black(this), Color.WHITE));
-        String sub = Subjects.groupLine(this);
-        String year = Store.pick(Identity.currentCard(this), "anneeAcademiqueCode");
-        if (!year.isEmpty()) sub = sub.isEmpty() ? year : sub + " · " + year;
-        if (!sub.isEmpty()) {
-            TextView sv = Ui.text(this, sub, 12, Ui.med(this), Color.rgb(183, 178, 163));
-            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT);
-            sp.topMargin = Ui.dp(this, 3);
-            titles.addView(sv, sp);
-        }
+        titles.addView(Ui.text(this, "قسم المسؤول", 19, Ui.black(this), Color.WHITE));
+        TextView sv = Ui.text(this, "بوابة الطالب · الإصدار "
+                + Updater.installedName(this), 12, Ui.med(this),
+                Color.rgb(183, 178, 163));
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        sp.topMargin = Ui.dp(this, 3);
+        titles.addView(sv, sp);
         head.addView(titles, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Bitmap logo = Photo.logoCached(this);
-        if (logo != null) {
-            ImageView iv = new ImageView(this);
-            iv.setImageBitmap(logo);
-            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            iv.setBackground(Ui.card(Color.WHITE, 0, 999, this));
-            iv.setClipToOutline(true);
-            head.addView(iv, new LinearLayout.LayoutParams(Ui.dp(this, 52), Ui.dp(this, 52)));
-        } else {
-            head.addView(avatar(Ui.dp(this, 52)));
-        }
+        head.addView(avatar(Ui.dp(this, 52)));
         col.addView(head);
 
+        JSONObject st = adminStats == null ? null
+                : adminStats.optJSONObject("stats");
         statRow(col,
-                new int[]{Icons.WALLET, Icons.CALENDAR, Icons.FOOD, Icons.BELL},
+                new int[]{Icons.GRID, Icons.USER, Icons.CALENDAR, Icons.BUILDING},
                 new String[]{
-                        String.valueOf(Services.rows(this, "dettes").length()),
-                        String.valueOf(Services.rows(this, "absences").length()),
-                        String.valueOf(Meals.reservations(this).length()),
-                        String.valueOf(notifCount())},
-                new String[]{"الديون", "الغيابات", "الحجوزات", "الإشعارات"},
-                new View.OnClickListener[]{
-                        v -> subScreen("الديون", genericBody("dettes", "لا ديون مسجلة")),
-                        v -> subScreen("الغيابات", genericBody("absences", "لا غيابات مسجلة")),
-                        v -> subScreen("الوجبات", mealsBody()),
-                        v -> { dashTab = 1; dashFill(col); }});
+                        st == null ? "—" : String.valueOf(st.optLong("installs")),
+                        st == null ? "—" : String.valueOf(st.optLong("loginsToday")),
+                        st == null ? "—" : String.valueOf(st.optLong("activeWeek")),
+                        st == null ? "—" : String.valueOf(
+                                st.optJSONObject("wilayas") == null ? 0
+                                        : st.optJSONObject("wilayas").length())},
+                new String[]{"إجمالي التثبيتات", "دخول اليوم",
+                        "نشطون آخر 7 أيام", "ولايات فيها طلبة"},
+                null);
 
-        // شريط أقسام مطابق: نظرة عامة / الإشعارات / الدعم
-        String[] tabs = {"نظرة عامة", "الإشعارات", "الدعم"};
+        String[] tabs = {"نظرة عامة", "الإشعارات", "الدعم", "الإعلانات"};
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setBackground(Ui.card(Ui.BEIGE, 0, 999, this));
@@ -4183,135 +4194,435 @@ public class MainActivity extends Activity {
         }
         col.addView(bar, barP);
 
-        if (dashTab == 1) {
-            col.addView(notificationsBody());
-            return;
-        }
-        if (dashTab == 2) {
-            section(col, "الدعم", "");
-            LinearLayout list = whiteCard();
-            addRow(list, Icons.PEN, "طلب اعتراض", "نقطة امتحان أو تقييم مستمر", "", false)
-                    .setOnClickListener(v -> subScreen("طلب اعتراض", recoursBody()));
-            addRow(list, Icons.BUILDING, "تجديد الإقامة",
-                    Services.residenceName(Services.residence(this)), "", false)
-                    .setOnClickListener(v -> subScreen("تجديد الإقامة", renewBody()));
-            addRow(list, Icons.FILE, "وصل التسجيل", "", "", false)
-                    .setOnClickListener(v -> openUrl(Services.quittanceUrl(this)));
-            addRow(list, Icons.BUILDING, "جامعتي، قالمة", "", "", false)
-                    .setOnClickListener(v -> subScreen("جامعتي، قالمة", campusBody()));
-            addRow(list, Icons.FOOD, "الوجبات", "", "", true)
-                    .setOnClickListener(v -> subScreen("الوجبات", mealsBody()));
-            col.addView(list);
-            section(col, "رسالة دعم", "");
-            LinearLayout box = whiteCard();
-            box.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 14));
-            EditText input = new EditText(this);
-            input.setHint("اكتب رسالتك");
-            input.setTextSize(14);
-            input.setTypeface(Ui.med(this));
-            input.setTextColor(Ui.INK);
-            input.setHintTextColor(Ui.MUTED);
-            input.setBackground(Ui.card(Ui.BEIGE, 0, 16, this));
-            input.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 12));
-            input.setMinLines(3);
-            input.setGravity(Gravity.TOP);
-            android.content.SharedPreferences prefs =
-                    getSharedPreferences("upp_support", MODE_PRIVATE);
-            input.setText(prefs.getString("draft", ""));
-            box.addView(input, new LinearLayout.LayoutParams(
+        if (dashTab == 1) adminNotifications(col);
+        else if (dashTab == 2) adminSupport(col);
+        else if (dashTab == 3) adminAnnouncements(col);
+        else adminOverview(col, st);
+    }
+
+    /** بوابة كلمة مرور المسؤول: تحديد أول مرة بتأكيد، ثم دخول بها. */
+    private View adminGate(LinearLayout col) {
+        LinearLayout box = whiteCard();
+        box.setPadding(Ui.dp(this, 18), Ui.dp(this, 18),
+                Ui.dp(this, 18), Ui.dp(this, 18));
+        boolean first = !Admin.passwordSet(this);
+        box.addView(Ui.text(this, first ? "تحديد كلمة مرور المسؤول"
+                : "كلمة مرور المسؤول", 17, Ui.black(this), Ui.INK));
+        EditText pass = adminField("كلمة المرور");
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        pp.topMargin = Ui.dp(this, 14);
+        box.addView(pass, pp);
+        EditText confirm = null;
+        if (first) {
+            confirm = adminField("تأكيد كلمة المرور");
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT));
-            TextView save = Ui.text(this, "حفظ المسودة", 13.5f, Ui.bold(this), Color.WHITE);
-            save.setGravity(Gravity.CENTER);
-            save.setBackground(Ui.card(Ui.INK, 0, 999, this));
-            save.setPadding(Ui.dp(this, 22), Ui.dp(this, 10), Ui.dp(this, 22), Ui.dp(this, 10));
-            LinearLayout.LayoutParams saveP = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT);
-            saveP.gravity = Gravity.CENTER_HORIZONTAL;
-            saveP.topMargin = Ui.dp(this, 12);
-            save.setLayoutParams(saveP);
-            save.setOnClickListener(v -> {
-                prefs.edit().putString("draft", input.getText().toString()).apply();
-                Toast.makeText(this, "حفظت المسودة", Toast.LENGTH_SHORT).show();
-            });
-            Ui.press(save);
-            box.addView(save);
+            cp.topMargin = Ui.dp(this, 10);
+            box.addView(confirm, cp);
+        }
+        final EditText confirmRef = confirm;
+        TextView open = adminButton(first ? "تحديد والدخول" : "دخول");
+        open.setOnClickListener(v -> {
+            String p = pass.getText().toString();
+            if (first) {
+                if (!p.equals(confirmRef.getText().toString())) {
+                    Toast.makeText(this, "كلمتا المرور غير متطابقتين",
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (Admin.setPassword(this, p)) dashFill(col);
+                else Toast.makeText(this, "كلمة المرور 6 أحرف فأكثر",
+                        Toast.LENGTH_SHORT).show();
+            } else if (Admin.unlock(this, p)) {
+                dashFill(col);
+            } else {
+                pass.setText("");
+                Toast.makeText(this, "كلمة مرور غير صحيحة",
+                        Toast.LENGTH_SHORT).show();
+            }
+        });
+        box.addView(open);
+        return box;
+    }
+
+    private EditText adminField(String hint) {
+        EditText f = new EditText(this);
+        f.setHint(hint);
+        f.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        f.setTextSize(15);
+        f.setTypeface(Ui.bold(this));
+        f.setTextColor(Ui.INK);
+        f.setHintTextColor(Ui.MUTED);
+        f.setBackground(Ui.card(Ui.BEIGE, 0, 16, this));
+        f.setPadding(Ui.dp(this, 14), Ui.dp(this, 13),
+                Ui.dp(this, 14), Ui.dp(this, 13));
+        return f;
+    }
+
+    private EditText adminTextField(String hint, int lines) {
+        EditText f = new EditText(this);
+        f.setHint(hint);
+        f.setTextSize(14);
+        f.setTypeface(Ui.med(this));
+        f.setTextColor(Ui.INK);
+        f.setHintTextColor(Ui.MUTED);
+        f.setBackground(Ui.card(Ui.BEIGE, 0, 16, this));
+        f.setPadding(Ui.dp(this, 14), Ui.dp(this, 12),
+                Ui.dp(this, 14), Ui.dp(this, 12));
+        f.setMinLines(lines);
+        if (lines > 1) f.setGravity(Gravity.TOP);
+        return f;
+    }
+
+    private TextView adminButton(String label) {
+        TextView b = Ui.text(this, label, 15, Ui.bold(this), Color.WHITE);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(Ui.card(Ui.INK, 0, 999, this));
+        b.setPadding(Ui.dp(this, 22), Ui.dp(this, 13),
+                Ui.dp(this, 22), Ui.dp(this, 13));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        bp.topMargin = Ui.dp(this, 14);
+        b.setLayoutParams(bp);
+        Ui.press(b);
+        return b;
+    }
+
+    private void adminOverview(LinearLayout col, JSONObject st) {
+        section(col, "الإحصائيات", "");
+        if (Stats.serverUrl(this).isEmpty()) {
+            LinearLayout box = whiteCard();
+            box.setPadding(Ui.dp(this, 16), Ui.dp(this, 14),
+                    Ui.dp(this, 16), Ui.dp(this, 14));
+            box.addView(Ui.text(this, "خادم الإحصائيات غير منشور بعد",
+                    15, Ui.bold(this), Ui.INK));
+            TextView d = Ui.text(this,
+                    "انشر server/ ثم ضع رابطه هنا، وتبدأ التثبيتات والدخول "
+                            + "والولايات والنسخ بالوصول. بلا خادم لا أرقام.",
+                    12.5f, Ui.med(this), Ui.MUTED);
+            LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            dp.topMargin = Ui.dp(this, 5);
+            box.addView(d, dp);
             col.addView(box);
+        } else if (st == null) {
+            emptySmall(col, adminStatsError == null ? "جاري جلب الإحصائيات"
+                    : "تعذر جلب الإحصائيات من الخادم");
+            if (adminStatsError == null) loadAdminStats(col);
+        } else {
+            adminBreakdown(col, "حسب النسخة", st.optJSONObject("versions"));
+            adminBreakdown(col, "حسب الولاية", st.optJSONObject("wilayas"));
+        }
+
+        section(col, "خادم المسؤول", "");
+        LinearLayout srv = whiteCard();
+        srv.setPadding(Ui.dp(this, 16), Ui.dp(this, 14),
+                Ui.dp(this, 16), Ui.dp(this, 14));
+        EditText url = adminTextField("رابط الخادم https://…", 1);
+        url.setText(Stats.serverUrl(this));
+        url.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_URI);
+        srv.addView(url, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        TextView saveSrv = adminButton("حفظ الرابط");
+        saveSrv.setOnClickListener(v -> {
+            if (Stats.setServerUrl(this, url.getText().toString())) {
+                adminStats = null;
+                adminStatsError = null;
+                Stats.reportAsync(this);
+                Toast.makeText(this, "حفظ رابط الخادم",
+                        Toast.LENGTH_SHORT).show();
+                dashFill(col);
+            } else {
+                Toast.makeText(this, "الرابط لازم يبدأ بـ https://",
+                        Toast.LENGTH_SHORT).show();
+            }
+        });
+        srv.addView(saveSrv);
+        col.addView(srv);
+
+        section(col, "التحديثات", "");
+        LinearLayout upd = whiteCard();
+        addRow(upd, Icons.CHECK, "الإصدار الحالي",
+                Updater.installedName(this), "", false);
+        divider(upd);
+        LinearLayout trialRow = new LinearLayout(this);
+        trialRow.setOrientation(LinearLayout.HORIZONTAL);
+        trialRow.setGravity(Gravity.CENTER_VERTICAL);
+        trialRow.setPadding(0, Ui.dp(this, 11), 0, Ui.dp(this, 11));
+        trialRow.addView(Ui.text(this, "قناة التجربة", 14.5f,
+                Ui.bold(this), Ui.INK), new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        boolean trial = Updater.trialChannel(this);
+        TextView trialToggle = chip(trial ? "مفعلة" : "معطلة", trial);
+        trialToggle.setOnClickListener(v -> {
+            boolean now = !Updater.trialChannel(this);
+            Updater.prefs(this).edit().putBoolean("trial", now)
+                    .remove("cached_update").putLong("last_check", 0).apply();
+            trialToggle.setText(now ? "مفعلة" : "معطلة");
+            trialToggle.setBackground(Ui.card(now ? Ui.INK : Ui.BEIGE, 0, 999, this));
+            trialToggle.setTextColor(now ? Color.WHITE : Ui.INK);
+        });
+        Ui.press(trialToggle);
+        trialRow.addView(trialToggle);
+        upd.addView(trialRow);
+        divider(upd);
+        addRow(upd, Icons.SEARCH, "فحص التحديث", "", "", true)
+                .setOnClickListener(v -> {
+                    Toast.makeText(this, "جاري الفحص", Toast.LENGTH_SHORT).show();
+                    Updater.checkNow(this, updateCallback(), () ->
+                            Toast.makeText(this, "لا تحديث متوفر",
+                                    Toast.LENGTH_SHORT).show());
+                });
+        col.addView(upd);
+
+        section(col, "Firebase", "");
+        LinearLayout fb = whiteCard();
+        addRow(fb, Icons.BELL, "إشعارات FCM",
+                Push.firebasePresent() ? "مربوطة" : "غير مربوطة بعد",
+                "", true);
+        col.addView(fb);
+
+        section(col, "الأمان", "");
+        LinearLayout sec = whiteCard();
+        addRow(sec, Icons.PIN, "تغيير كلمة مرور المسؤول", "", "", false)
+                .setOnClickListener(v -> subScreen("كلمة مرور المسؤول",
+                        adminChangePasswordBody(col)));
+        divider(sec);
+        addRow(sec, Icons.EYE_OFF, "قفل قسم المسؤول", "", "", true)
+                .setOnClickListener(v -> { Admin.lock(); dashFill(col); });
+        col.addView(sec);
+    }
+
+    private void loadAdminStats(LinearLayout col) {
+        Stats.fetchStats(this, (r, err) -> {
+            if (err == null) adminStats = r;
+            else adminStatsError = err;
+            if (dashTab == 0 && Admin.unlocked()) dashFill(col);
+        });
+    }
+
+    private void adminBreakdown(LinearLayout col, String title, JSONObject map) {
+        section(col, title, "");
+        LinearLayout list = whiteCard();
+        if (map == null || map.length() == 0) {
+            addRow(list, -1, "لا معطيات بعد", "", "", true);
+        } else {
+            java.util.List<String> keys = new java.util.ArrayList<>();
+            java.util.Iterator<String> it = map.keys();
+            while (it.hasNext()) keys.add(it.next());
+            keys.sort((a, b) -> Long.compare(map.optLong(b), map.optLong(a)));
+            for (int i = 0; i < keys.size(); i++) {
+                String k = keys.get(i);
+                addRow(list, -1, k, "", String.valueOf(map.optLong(k)),
+                        i == keys.size() - 1);
+            }
+        }
+        col.addView(list);
+    }
+
+    private View adminChangePasswordBody(LinearLayout dashCol) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout box = whiteCard();
+        box.setPadding(Ui.dp(this, 16), Ui.dp(this, 14),
+                Ui.dp(this, 16), Ui.dp(this, 14));
+        EditText pass = adminField("كلمة المرور الجديدة");
+        box.addView(pass, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        EditText confirm = adminField("تأكيد كلمة المرور");
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        cp.topMargin = Ui.dp(this, 10);
+        box.addView(confirm, cp);
+        TextView save = adminButton("حفظ");
+        save.setOnClickListener(v -> {
+            if (!pass.getText().toString()
+                    .equals(confirm.getText().toString())) {
+                Toast.makeText(this, "كلمتا المرور غير متطابقتين",
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (Admin.setPassword(this, pass.getText().toString())) {
+                Toast.makeText(this, "بدلت كلمة مرور المسؤول",
+                        Toast.LENGTH_SHORT).show();
+                goBack();
+            } else {
+                Toast.makeText(this, "كلمة المرور 6 أحرف فأكثر",
+                        Toast.LENGTH_SHORT).show();
+            }
+        });
+        box.addView(save);
+        col.addView(box);
+        return col;
+    }
+
+    private void adminNotifications(LinearLayout col) {
+        section(col, "إرسال إشعار", "");
+        LinearLayout box = whiteCard();
+        box.setPadding(Ui.dp(this, 16), Ui.dp(this, 14),
+                Ui.dp(this, 16), Ui.dp(this, 14));
+        EditText title = adminTextField("العنوان", 1);
+        box.addView(title, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        EditText body = adminTextField("النص", 3);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        bp.topMargin = Ui.dp(this, 10);
+        box.addView(body, bp);
+        TextView send = adminButton("إرسال");
+        send.setOnClickListener(v -> {
+            if (Stats.serverUrl(this).isEmpty()) {
+                Toast.makeText(this, "خادم المسؤول غير منشور بعد",
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+            Stats.sendNotification(this, title.getText().toString().trim(),
+                    body.getText().toString().trim(), (r, err) -> {
+                        if (err != null) {
+                            Toast.makeText(this, "تعذر الإرسال",
+                                    Toast.LENGTH_LONG).show();
+                        } else {
+                            Toast.makeText(this, r != null
+                                    && r.optBoolean("pushed")
+                                    ? "أرسل الإشعار" : "سجل الإشعار، وFCM غير مربوط بعد",
+                                    Toast.LENGTH_LONG).show();
+                            title.setText("");
+                            body.setText("");
+                        }
+                    });
+        });
+        box.addView(send);
+        col.addView(box);
+        section(col, "تنبيهات جامعتي", "");
+        col.addView(notificationsBody());
+    }
+
+    private void adminAnnouncements(LinearLayout col) {
+        section(col, "إعلان شريط الرئيسية", "");
+        LinearLayout box = whiteCard();
+        box.setPadding(Ui.dp(this, 16), Ui.dp(this, 14),
+                Ui.dp(this, 16), Ui.dp(this, 14));
+        EditText title = adminTextField("العنوان", 1);
+        box.addView(title, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        EditText body = adminTextField("النص", 3);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        bp.topMargin = Ui.dp(this, 10);
+        box.addView(body, bp);
+        TextView send = adminButton("نشر الإعلان");
+        send.setOnClickListener(v -> {
+            if (Stats.serverUrl(this).isEmpty()) {
+                Toast.makeText(this,
+                        "خادم المسؤول غير منشور بعد، والشريط يخدم من قناة التحديث",
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+            Stats.publishAnnouncement(this, title.getText().toString().trim(),
+                    body.getText().toString().trim(), (r, err) -> {
+                        if (err != null) {
+                            Toast.makeText(this, "تعذر نشر الإعلان",
+                                    Toast.LENGTH_LONG).show();
+                        } else {
+                            Toast.makeText(this, "نشر الإعلان",
+                                    Toast.LENGTH_SHORT).show();
+                            title.setText("");
+                            body.setText("");
+                        }
+                    });
+        });
+        box.addView(send);
+        col.addView(box);
+        section(col, "الإعلان الحالي", "");
+        View strip = announcementStrip();
+        if (strip != null) col.addView(strip);
+        else emptySmall(col, "لا إعلان منشور");
+    }
+
+    private void adminSupport(LinearLayout col) {
+        section(col, "رسائل الدعم", "");
+        LinearLayout list = whiteCard();
+        col.addView(list);
+        if (Stats.serverUrl(this).isEmpty()) {
+            addRow(list, Icons.PEN, "خادم المسؤول غير منشور بعد",
+                    "رسائل الطلبة تصل هنا بعد نشر الخادم", "", true);
             return;
         }
+        addRow(list, Icons.PEN, "جاري جلب الرسائل", "", "", true);
+        Stats.fetchSupport(this, (r, err) -> {
+            list.removeAllViews();
+            JSONArray rows = r == null ? null : r.optJSONArray("support");
+            if (err != null || rows == null) {
+                addRow(list, Icons.PEN, "تعذر جلب الرسائل", "", "", true);
+                return;
+            }
+            if (rows.length() == 0) {
+                addRow(list, Icons.PEN, "لا رسائل دعم", "", "", true);
+                return;
+            }
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject m = rows.optJSONObject(i);
+                if (m == null) continue;
+                String when = new SimpleDateFormat("yyyy-MM-dd HH:mm",
+                        Locale.US).format(new java.util.Date(
+                                m.optLong("ts") * 1000L));
+                addRow(list, Icons.PEN, m.optString("text"), when, "",
+                        i == rows.length() - 1);
+            }
+        });
+    }
 
-        // نظرة عامة
-        section(col, "إبراء الذمة", "");
-        int qp = Services.quitusPercent(this);
-        LinearLayout q = whiteCard();
-        q.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 14));
-        LinearLayout qHead = new LinearLayout(this);
-        qHead.setOrientation(LinearLayout.HORIZONTAL);
-        qHead.setGravity(Gravity.CENTER_VERTICAL);
-        qHead.addView(Ui.text(this, "نسبة التبرئة", 14.5f, Ui.bold(this), Ui.INK),
-                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        qHead.addView(chip(qp >= 0 ? qp + "%" : "—", true));
-        q.addView(qHead);
-        if (qp >= 0) {
-            LinearLayout track = new LinearLayout(this);
-            track.setOrientation(LinearLayout.HORIZONTAL);
-            track.setBackground(Ui.card(Ui.BEIGE, 0, 999, this));
-            View fill = new View(this);
-            fill.setBackground(Ui.card(Ui.INK, 0, 999, this));
-            track.addView(fill, new LinearLayout.LayoutParams(0, Ui.dp(this, 8),
-                    Math.max(qp, 1)));
-            track.addView(new View(this), new LinearLayout.LayoutParams(0, Ui.dp(this, 8),
-                    Math.max(100 - qp, 0)));
-            LinearLayout.LayoutParams trackP = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 8));
-            trackP.topMargin = Ui.dp(this, 12);
-            q.addView(track, trackP);
-        }
-        col.addView(q);
-        col.addView(genericBody("quitus", "لا معطيات إبراء"));
-
-        section(col, "السنة والفترات", "");
-        JSONArray periodes = Services.rows(this, "periodes");
-        LinearLayout plist = whiteCard();
-        boolean pShown = false;
-        if (!year.isEmpty()) {
-            addRow(plist, Icons.CALENDAR, "السنة الجامعية", year, "", periodes.length() == 0);
-            pShown = true;
-        }
-        for (int i = 0; i < periodes.length(); i++) {
-            JSONObject o = periodes.optJSONObject(i);
-            if (o == null) continue;
-            String per = Store.pick(o, "libelleLongAr", "periodeLibelleAr");
-            String niv = Store.pick(o, "libelleLongArNiveau", "niveauLibelleLongAr");
-            if (per.isEmpty() && niv.isEmpty()) continue;
-            if (pShown) divider(plist);
-            addRow(plist, Icons.LAYERS, per.isEmpty() ? "فترة" : per, niv, "", true);
-            pShown = true;
-        }
-        if (!pShown) addRow(plist, Icons.CALENDAR, "لا فترات منشورة", "", "", true);
-        col.addView(plist);
-
-        section(col, "الوضعية", "");
-        LinearLayout وضع = whiteCard();
-        addRow(وضع, Icons.WALLET, "الديون", "", String.valueOf(
-                Services.rows(this, "dettes").length()), false)
-                .setOnClickListener(v -> subScreen("الديون",
-                        genericBody("dettes", "لا ديون مسجلة")));
-        addRow(وضع, Icons.CALENDAR, "العطلة الأكاديمية", "", String.valueOf(
-                Services.rows(this, "conges").length()), false)
-                .setOnClickListener(v -> subScreen("العطلة الأكاديمية",
-                        genericBody("conges", "لا عطلة أكاديمية مسجلة")));
-        addRow(وضع, Icons.CLOCK, "الغيابات", "", String.valueOf(
-                Services.rows(this, "absences").length()), false)
-                .setOnClickListener(v -> subScreen("الغيابات",
-                        genericBody("absences", "لا غيابات مسجلة")));
-        addRow(وضع, Icons.FILE, "الإقصاءات", "", String.valueOf(
-                Services.rows(this, "exclusions").length()), true)
-                .setOnClickListener(v -> subScreen("الإقصاءات",
-                        genericBody("exclusions", "لا إقصاءات مسجلة")));
-        col.addView(وضع);
-
+    /** دعم الطالب: خدمات الاعتراض والتجديد والوصل، ومسودة محلية. */
+    private View supportBody() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout list = whiteCard();
+        addRow(list, Icons.PEN, "طلب اعتراض", "نقطة امتحان أو تقييم مستمر",
+                "", false)
+                .setOnClickListener(v -> subScreen("طلب اعتراض", recoursBody()));
+        addRow(list, Icons.BUILDING, "تجديد الإقامة",
+                Services.residenceName(Services.residence(this)), "", false)
+                .setOnClickListener(v -> subScreen("تجديد الإقامة", renewBody()));
+        addRow(list, Icons.FILE, "وصل التسجيل", "", "", false)
+                .setOnClickListener(v -> openUrl(Services.quittanceUrl(this)));
+        addRow(list, Icons.BUILDING, "جامعتي، قالمة", "", "", false)
+                .setOnClickListener(v -> subScreen("جامعتي، قالمة", campusBody()));
+        addRow(list, Icons.FOOD, "الوجبات", "", "", true)
+                .setOnClickListener(v -> subScreen("الوجبات", mealsBody()));
+        col.addView(list);
+        section(col, "رسالة دعم", "");
+        LinearLayout box = whiteCard();
+        box.setPadding(Ui.dp(this, 16), Ui.dp(this, 14),
+                Ui.dp(this, 16), Ui.dp(this, 14));
+        EditText input = adminTextField("اكتب رسالتك", 3);
+        android.content.SharedPreferences prefs =
+                getSharedPreferences("upp_support", MODE_PRIVATE);
+        input.setText(prefs.getString("draft", ""));
+        box.addView(input, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        TextView save = adminButton("حفظ المسودة");
+        save.setOnClickListener(v -> {
+            prefs.edit().putString("draft", input.getText().toString()).apply();
+            Toast.makeText(this, "حفظت المسودة", Toast.LENGTH_SHORT).show();
+        });
+        box.addView(save);
+        col.addView(box);
+        return col;
     }
 
     // ================= ملفي الشامل: تنظيم الأصلي بهوية الوجبات =================
@@ -4824,40 +5135,11 @@ public class MainActivity extends Activity {
         }
         col.addView(lockList);
 
-        // التحديثات
+        // التحديثات: قناة التجربة وفحص التحديث في قسم المسؤول فقط
         section(col, "التحديثات", "");
         LinearLayout updList = whiteCard();
         addRow(updList, Icons.CHECK, "الإصدار الحالي",
-                Updater.installedName(this), "", false);
-        divider(updList);
-        LinearLayout trialRow = new LinearLayout(this);
-        trialRow.setOrientation(LinearLayout.HORIZONTAL);
-        trialRow.setGravity(Gravity.CENTER_VERTICAL);
-        trialRow.setPadding(0, Ui.dp(this, 11), 0, Ui.dp(this, 11));
-        trialRow.addView(Ui.text(this, "قناة التجربة", 14.5f, Ui.bold(this), Ui.INK),
-                new LinearLayout.LayoutParams(0,
-                        LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        boolean trial = Updater.trialChannel(this);
-        TextView trialToggle = chip(trial ? "مفعلة" : "معطلة", trial);
-        trialToggle.setOnClickListener(v -> {
-            boolean now = !Updater.trialChannel(this);
-            Updater.prefs(this).edit().putBoolean("trial", now)
-                    .remove("cached_update").putLong("last_check", 0).apply();
-            trialToggle.setText(now ? "مفعلة" : "معطلة");
-            trialToggle.setBackground(Ui.card(now ? Ui.INK : Ui.BEIGE, 0, 999, this));
-            trialToggle.setTextColor(now ? Color.WHITE : Ui.INK);
-        });
-        Ui.press(trialToggle);
-        trialRow.addView(trialToggle);
-        updList.addView(trialRow);
-        divider(updList);
-        addRow(updList, Icons.SEARCH, "فحص التحديث", "", "", true)
-                .setOnClickListener(v -> {
-                    Toast.makeText(this, "جاري الفحص", Toast.LENGTH_SHORT).show();
-                    Updater.checkNow(this, updateCallback(), () ->
-                            Toast.makeText(this, "لا تحديث متوفر",
-                                    Toast.LENGTH_SHORT).show());
-                });
+                Updater.installedName(this), "", true);
         col.addView(updList);
         return col;
     }
