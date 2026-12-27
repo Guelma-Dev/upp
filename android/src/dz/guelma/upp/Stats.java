@@ -30,7 +30,8 @@ final class Stats {
 
     /** رابط خادم المسؤول كما ضبطه المسؤول في قسمه (HTTPS فقط). */
     static String serverUrl(Context c) {
-        return prefs(c).getString("server_url", "");
+        String u = prefs(c).getString("server_url", "");
+        return u.isEmpty() ? "https://upp-admin.onrender.com" : u;
     }
 
     static boolean setServerUrl(Context c, String url) {
