@@ -8,8 +8,8 @@
 النشر: Render خدمة ويب بايثون. البيانات في Neon Postgres عبر
 DATABASE_URL في متغيرات Render فقط (كيما وجبات الجامعة) حتى لا تتصفر
 عند إعادة التشغيل؛ بلا DATABASE_URL يرجع لملف SQLite محلي للتطوير.
-FCM اختياري: FCM_PROJECT_ID + GOOGLE_APPLICATION_CREDENTIALS (ملف مفتاح
-خدمة) وPyJWT/cryptography في requirements.txt؛ بلا ذلك تسجل الإعلانات
+FCM اختياري: FCM_PROJECT_ID + FCM_SERVICE_ACCOUNT_JSON (محتوى مفتاح
+الخدمة في متغيرات Render فقط) أو GOOGLE_APPLICATION_CREDENTIALS (ملف) وPyJWT/cryptography في requirements.txt؛ بلا ذلك تسجل الإعلانات
 والإشعارات ويصل الإعلان بشريط التطبيق عند الجلب.
 """
 import hashlib
@@ -87,11 +87,14 @@ def db():
 def fcm_send(title, body):
     """دفع FCM لموضوع الإعلانات إن ربط، ويرجع True عند الإرسال فعلا."""
     creds_path = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", "")
-    if not FCM_PROJECT_ID or not creds_path or not os.path.exists(creds_path):
+    creds_json = os.environ.get("FCM_SERVICE_ACCOUNT_JSON", "")
+    if not FCM_PROJECT_ID or not (creds_json or
+            (creds_path and os.path.exists(creds_path))):
         return False
     try:
         import jwt  # PyJWT + cryptography
-        creds = json.load(open(creds_path, encoding="utf-8"))
+        creds = (json.loads(creds_json) if creds_json else
+                 json.load(open(creds_path, encoding="utf-8")))
         now = int(time.time())
         assertion = jwt.encode(
             {"iss": creds["client_email"], "sub": creds["client_email"],

@@ -1,13 +1,13 @@
 {
   "project_info": {
-    "project_number": "46793369321",
-    "project_id": "upp-app-a50bb",
-    "storage_bucket": "upp-app-a50bb.firebasestorage.app"
+    "project_number": "1073896000636",
+    "project_id": "upp-portal",
+    "storage_bucket": "upp-portal.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:46793369321:android:de1e0b0ad2377ac9837278",
+        "mobilesdk_app_id": "1:1073896000636:android:67fb1eb34f795964f70df9",
         "android_client_info": {
           "package_name": "dz.guelma.upp"
         }
@@ -15,7 +15,7 @@
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyCHcQs32kwe0-NJ6tZkXzPd0aT6rPWlc5I"
+          "current_key": "AIzaSyAU8RRBM5Qv7F96fnFtPk0L1CfKdzxOZsU"
         }
       ],
       "services": {
