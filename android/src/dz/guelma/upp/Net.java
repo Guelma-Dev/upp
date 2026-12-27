@@ -218,9 +218,38 @@ public final class Net {
      * حصرا. تحقق أندرويد القياسي يرفض الاتصال (SSLHandshakeException)
      * فتفشل جامعتي كلها رغم صحة المسار والحقول. الحل كيما الأصلي:
      * لهذا الهوست فقط، جرّب التحقق القياسي أولا، وإن فشل بسبب السلسلة
-     * اقبل الشهادة مع بقاء تحقق اسم الهوست الافتراضي كما هو.
+     * اقبل فقط شهادة صالحة التاريخ تحمل اسم الهوست في SAN أو CN،
+     * مع بقاء تحقق اسم الهوست الافتراضي كما هو.
      */
     private static javax.net.ssl.SSLSocketFactory pmsTlsFactory;
+
+    /** الشهادة تحمل اسم الهوست حرفيا في SAN (dNSName) أو CN؟ */
+    private static boolean certNamesHost(
+            java.security.cert.X509Certificate cert, String host) {
+        try {
+            java.util.Collection<java.util.List<?>> sans =
+                    cert.getSubjectAlternativeNames();
+            if (sans != null) {
+                for (java.util.List<?> san : sans) {
+                    if (san != null && san.size() >= 2
+                            && Integer.valueOf(2).equals(san.get(0))
+                            && host.equalsIgnoreCase(String.valueOf(san.get(1))))
+                        return true;
+                }
+            }
+        } catch (Exception ignored) { }
+        try {
+            String dn = cert.getSubjectX500Principal().getName();
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("(?i)(?:^|,)\\s*CN=([^,]+)").matcher(dn);
+            if (m.find()) {
+                String cn = m.group(1).trim()
+                        .replace("\\,", ",").replace("\\\\", "\\");
+                if (host.equalsIgnoreCase(cn)) return true;
+            }
+        } catch (Exception ignored) { }
+        return false;
+    }
 
     private static void relaxPmsTls(HttpURLConnection conn, String url) {
         try {
@@ -242,11 +271,15 @@ public final class Net {
                             throws java.security.cert.CertificateException {
                         try { def.checkServerTrusted(c, a); }
                         catch (java.security.cert.CertificateException e) {
-                            // سلسلة ناقصة من سيرفر الجامعة (كيما verify=False
-                            // في الأصلي): نقبل لهذا الهوست فقط، واسم الهوست
-                            // يتحقق منه الـHostnameVerifier الافتراضي.
+                            // سلسلة ناقصة من سيرفر الجامعة: نقبل لهذا
+                            // الهوست فقط وبشرطين معا: شهادة صالحة التاريخ
+                            // وتحمل اسم vp.univ-guelma.dz في SAN أو CN.
+                            // غير ذلك يرفض، واسم الهوست يتحقق منه أيضا
+                            // الـHostnameVerifier الافتراضي.
                             if (c == null || c.length == 0) throw e;
                             c[0].checkValidity();
+                            if (!certNamesHost(c[0], "vp.univ-guelma.dz"))
+                                throw e;
                         }
                     }
                     public java.security.cert.X509Certificate[] getAcceptedIssuers() {

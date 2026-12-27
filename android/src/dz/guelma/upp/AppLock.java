@@ -11,8 +11,10 @@ import java.security.SecureRandom;
 /**
  * قفل التطبيق الاختياري: PIN من 4-6 أرقام محفوظ كهاش مملح،
  * وبصمة إطار النظام إن توفرت (بلا مكتبات). يقفل عند الخروج والرجوع.
+ * التخمين محدود: 5 محاولات فاشلة ثم قفل متصاعد (AttemptLimit).
  */
 final class AppLock {
+    private static final String THROTTLE = "pin";
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("upp_lock", Context.MODE_PRIVATE);
     }
@@ -31,14 +33,30 @@ final class AppLock {
                 .putString("hash", hash(salt, pin))
                 .putBoolean("enabled", true)
                 .apply();
+        AttemptLimit.reset(prefs(c), THROTTLE);
         return true;
+    }
+
+    /** المتبقي من قفل التخمين بالميلي ثانية، أو 0. */
+    static long lockRemainingMs(Context c) {
+        return AttemptLimit.remainingMs(prefs(c), THROTTLE);
     }
 
     static boolean check(Context c, String pin) {
         if (pin == null) return false;
+        if (lockRemainingMs(c) > 0) return false;
         String saltHex = prefs(c).getString("salt", "");
         String want = prefs(c).getString("hash", "");
-        return !want.isEmpty() && want.equals(hash(unhex(saltHex), pin));
+        boolean ok = !want.isEmpty() && MessageDigest.isEqual(
+                want.getBytes(), hash(unhex(saltHex), pin).getBytes());
+        if (ok) AttemptLimit.reset(prefs(c), THROTTLE);
+        else AttemptLimit.recordFailure(prefs(c), THROTTLE);
+        return ok;
+    }
+
+    /** فتح بالبصمة ناجح يصفر عداد التخمين. */
+    static void onBiometricSuccess(Context c) {
+        AttemptLimit.reset(prefs(c), THROTTLE);
     }
 
     static void disable(Context c) {

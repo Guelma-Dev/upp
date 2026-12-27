@@ -9,24 +9,62 @@ import org.json.JSONObject;
 /**
  * كاش محلي للبيانات الحية: المعروض يبقى بلا اتصال،
  * والجلب الناجح يحدثه، والفاشل ما يمسحش شي.
+ * القيم مشفرة AES-GCM بمفتاح Android Keystore والمفاتيح مهشمة
+ * SHA-256 فلا يظهر uuid ولا اسم البيانات في التخزين. الكاش الصريح
+ * من النسخ القديمة يرحل للمشفر ويمسح عند أول قراءة أو كتابة.
  */
 public final class Store {
+    private static final String ALIAS = "upp_cache_key";
+
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("upp_cache", Context.MODE_PRIVATE);
     }
 
-    private static String key(Context c, String name) {
+    private static String legacyKey(Context c, String name) {
         return Session.uuid(c) + ":" + name;
     }
 
+    private static String key(Context c, String name) {
+        return "c_" + Crypto.sha256Hex(Session.uuid(c) + ":" + name);
+    }
+
     public static String cached(Context c, String name) {
-        return prefs(c).getString(key(c, name), null);
+        SharedPreferences p = prefs(c);
+        String enc = p.getString(key(c, name), null);
+        if (enc != null) return Crypto.decrypt(ALIAS, enc);
+        // ترحيل الكاش الصريح القديم: يشفّر ويمسح فورا
+        String legacy = p.getString(legacyKey(c, name), null);
+        if (legacy == null) return null;
+        long at = p.getLong(legacyKey(c, name) + ":at", 0);
+        SharedPreferences.Editor e = p.edit()
+                .remove(legacyKey(c, name))
+                .remove(legacyKey(c, name) + ":at");
+        String migrated = Crypto.encrypt(ALIAS, legacy);
+        if (migrated != null) {
+            e.putString(key(c, name), migrated);
+            if (at > 0) e.putLong(key(c, name) + ":at", at);
+        }
+        e.apply();
+        return migrated == null ? null : legacy;
     }
 
     public static void put(Context c, String name, String body) {
         if (body == null || body.isEmpty()) return;
-        prefs(c).edit().putString(key(c, name), body)
-                .putLong(key(c, name) + ":at", System.currentTimeMillis()).apply();
+        String enc = Crypto.encrypt(ALIAS, body);
+        if (enc == null) return; // لا نخزن نصا صريحا بديلا
+        prefs(c).edit().putString(key(c, name), enc)
+                .putLong(key(c, name) + ":at", System.currentTimeMillis())
+                .remove(legacyKey(c, name))
+                .remove(legacyKey(c, name) + ":at")
+                .apply();
+    }
+
+    public static void remove(Context c, String name) {
+        prefs(c).edit().remove(key(c, name))
+                .remove(key(c, name) + ":at")
+                .remove(legacyKey(c, name))
+                .remove(legacyKey(c, name) + ":at")
+                .apply();
     }
 
     public static void clear(Context c) {

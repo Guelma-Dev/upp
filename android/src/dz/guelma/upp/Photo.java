@@ -12,6 +12,8 @@ import java.io.FileOutputStream;
 /**
  * صورة الطالب (api-map.md §4): طلب واحد مشترك، فشل الوزارة 500
  * يتذكر 6 ساعات بلا إعادة محاولات عمياء، والبديل حرف الاسم في الواجهة.
+ * اسم ملف الصورة مهشم SHA-256 فلا يحمل uuid صريحا؛ ملف النسخ
+ * القديمة يرحل للاسم المهشم ويمسح، وكذلك مفتاح تذكر الفشل.
  */
 public final class Photo {
     private static final long FAIL_TTL = 6L * 60 * 60 * 1000;
@@ -20,13 +22,36 @@ public final class Photo {
     private static boolean inFlight = false;
 
     private static File file(Context c) {
+        return new File(c.getFilesDir(),
+                "photo_" + Crypto.sha256Hex(Session.uuid(c)) + ".img");
+    }
+
+    private static File legacyFile(Context c) {
         return new File(c.getFilesDir(), "photo_" + Session.uuid(c) + ".img");
+    }
+
+    /** ترحيل ملف الصورة القديم (uuid صريح في الاسم) للاسم المهشم ومسحه. */
+    private static void migrateLegacyFile(Context c) {
+        try {
+            File old = legacyFile(c);
+            File now = file(c);
+            if (!old.exists() || old.getAbsolutePath().equals(now.getAbsolutePath()))
+                return;
+            if (!now.exists() && old.renameTo(now)) return;
+            old.delete();
+        } catch (Exception ignored) { }
+    }
+
+    private static String failKey(Context c) {
+        return "photo_fail_" + Crypto.sha256Hex(Session.uuid(c));
     }
 
     /** الصورة من الذاكرة أو القرص، أو null (الواجهة تعرض حرف الاسم). */
     public static synchronized Bitmap cached(Context c) {
         String uuid = Session.uuid(c);
+        if (uuid.isEmpty()) return null;
         if (memory != null && uuid.equals(memoryUuid)) return memory;
+        migrateLegacyFile(c);
         try {
             File f = file(c);
             if (f.exists() && f.length() > 0) {
@@ -49,7 +74,8 @@ public final class Photo {
         try {
             if (cached(c) != null) return false;
             SharedPreferences p = c.getSharedPreferences("upp_cache", Context.MODE_PRIVATE);
-            long lastFail = p.getLong("photo_fail_" + uuid, 0);
+            p.edit().remove(failKey(c)).apply(); // مفتاح قديم صريح
+            long lastFail = p.getLong(failKey(c), 0);
             if (lastFail > 0 && System.currentTimeMillis() - lastFail < FAIL_TTL) return false;
             // cloud-copy patch: حتى 3 محاولات بفاصل 1.2/2.4 ثا، و404 يوقف فورا
             byte[] bytes = null;
@@ -65,17 +91,18 @@ public final class Photo {
                 }
             }
             if (bmp == null) {
-                p.edit().putLong("photo_fail_" + uuid, System.currentTimeMillis()).apply();
+                p.edit().putLong(failKey(c), System.currentTimeMillis()).apply();
                 return false;
             }
             try (FileOutputStream os = new FileOutputStream(file(c))) {
                 os.write(bytes);
             } catch (Exception ignored) { }
+            try { legacyFile(c).delete(); } catch (Exception ignored) { }
             synchronized (Photo.class) {
                 memory = bmp;
                 memoryUuid = uuid;
             }
-            p.edit().remove("photo_fail_" + uuid).apply();
+            p.edit().remove(failKey(c)).apply();
             return true;
         } finally {
             synchronized (Photo.class) { inFlight = false; }
@@ -140,5 +167,6 @@ public final class Photo {
         memory = null;
         memoryUuid = "";
         try { file(c).delete(); } catch (Exception ignored) { }
+        try { legacyFile(c).delete(); } catch (Exception ignored) { }
     }
 }

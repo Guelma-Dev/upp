@@ -58,6 +58,8 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        Session.migrateLegacy(this);
+        Admin.restore(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Ui.BG);
@@ -264,7 +266,8 @@ public class MainActivity extends Activity {
     @Override protected void onStop() {
         super.onStop();
         wasStopped = true;
-        Admin.lock();
+        // قسم المسؤول لا يقفل عند الخروج: جلسته المحفوظة المشفرة تبقى،
+        // ولا تمسح إلا بزر القفل أو الخروج من الحساب.
     }
 
     @Override protected void onResume() {
@@ -311,6 +314,17 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         pinP.topMargin = Ui.dp(this, 20);
         col.addView(pin, pinP);
+        TextView lockMsg = Ui.text(this, "", 13.5f, Ui.bold(this), Ui.MUTED);
+        lockMsg.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lmP = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        lmP.topMargin = Ui.dp(this, 10);
+        long pinWait = AppLock.lockRemainingMs(this);
+        if (pinWait > 0)
+            lockMsg.setText("محاولات كثيرة، حاول بعد "
+                    + AttemptLimit.waitText(pinWait));
+        col.addView(lockMsg, lmP);
         TextView open = Ui.text(this, "فتح", 15, Ui.bold(this), Color.WHITE);
         open.setGravity(Gravity.CENTER);
         open.setBackground(Ui.card(Ui.INK, 0, 999, this));
@@ -320,12 +334,32 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         openP.topMargin = Ui.dp(this, 14);
         open.setOnClickListener(v -> {
+            long wait = AppLock.lockRemainingMs(this);
+            if (wait > 0) {
+                pin.setText("");
+                lockMsg.setText("محاولات كثيرة، حاول بعد "
+                        + AttemptLimit.waitText(wait));
+                Toast.makeText(this, "محاولات كثيرة، حاول بعد "
+                        + AttemptLimit.waitText(wait),
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
             if (AppLock.check(this, pin.getText().toString().trim())) {
                 shellRef.removeView(lockOverlay);
                 lockOverlay = null;
             } else {
                 pin.setText("");
-                Toast.makeText(this, "رمز غير صحيح", Toast.LENGTH_SHORT).show();
+                long left = AppLock.lockRemainingMs(this);
+                if (left > 0) {
+                    lockMsg.setText("محاولات كثيرة، حاول بعد "
+                            + AttemptLimit.waitText(left));
+                    Toast.makeText(this, "محاولات كثيرة، حاول بعد "
+                            + AttemptLimit.waitText(left),
+                            Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(this, "رمز غير صحيح",
+                            Toast.LENGTH_SHORT).show();
+                }
             }
         });
         Ui.press(open);
@@ -362,6 +396,7 @@ public class MainActivity extends Activity {
                     @Override public void onAuthenticationSucceeded(
                             android.hardware.biometrics.BiometricPrompt
                                     .AuthenticationResult result) {
+                        AppLock.onBiometricSuccess(MainActivity.this);
                         if (lockOverlay != null) {
                             shellRef.removeView(lockOverlay);
                             lockOverlay = null;
@@ -4270,6 +4305,9 @@ public class MainActivity extends Activity {
 
     private void openUrl(String url) {
         try {
+            if (url == null || !(url.startsWith("https://")
+                    || url.startsWith("http://")))
+                throw new IllegalArgumentException("scheme");
             startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)));
         } catch (Exception e) {
             Toast.makeText(this, "تعذر فتح الرابط", Toast.LENGTH_SHORT).show();
@@ -4653,6 +4691,7 @@ public class MainActivity extends Activity {
     private View dashboardBody() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
+        Admin.restore(this);
         if (!Admin.isAdmin(this)) {
             emptySmall(col, "غير متاح");
             return col;
@@ -4661,8 +4700,17 @@ public class MainActivity extends Activity {
         return col;
     }
 
+    /** حارس كل شاشات المسؤول: حساب المسؤول وجلسة مفتوحة معا. */
+    private boolean adminAllowed() {
+        return Admin.isAdmin(this) && Admin.unlocked();
+    }
+
     private void dashFill(LinearLayout col) {
         col.removeAllViews();
+        if (!Admin.isAdmin(this)) {
+            emptySmall(col, "غير متاح");
+            return;
+        }
         if (!Admin.unlocked()) {
             col.addView(adminGate(col));
             return;
@@ -4747,9 +4795,30 @@ public class MainActivity extends Activity {
             box.addView(confirm, cp);
         }
         final EditText confirmRef = confirm;
+        TextView gateMsg = Ui.text(this, "", 13, Ui.bold(this), Ui.MUTED);
+        gateMsg.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams gmP = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        gmP.topMargin = Ui.dp(this, 10);
+        long gateWait = Admin.lockRemainingMs(this);
+        if (!first && gateWait > 0)
+            gateMsg.setText("محاولات كثيرة، حاول بعد "
+                    + AttemptLimit.waitText(gateWait));
+        box.addView(gateMsg, gmP);
         TextView open = adminButton(first ? "تحديد والدخول" : "دخول");
         open.setOnClickListener(v -> {
             String p = pass.getText().toString();
+            if (!first && Admin.lockRemainingMs(this) > 0) {
+                pass.setText("");
+                long wait = Admin.lockRemainingMs(this);
+                gateMsg.setText("محاولات كثيرة، حاول بعد "
+                        + AttemptLimit.waitText(wait));
+                Toast.makeText(this, "محاولات كثيرة، حاول بعد "
+                        + AttemptLimit.waitText(wait),
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
             if (first) {
                 if (!p.equals(confirmRef.getText().toString())) {
                     Toast.makeText(this, "كلمتا المرور غير متطابقتين",
@@ -4763,8 +4832,17 @@ public class MainActivity extends Activity {
                 claimThenFill(col);
             } else {
                 pass.setText("");
-                Toast.makeText(this, "كلمة مرور غير صحيحة",
-                        Toast.LENGTH_SHORT).show();
+                long left = Admin.lockRemainingMs(this);
+                if (left > 0) {
+                    gateMsg.setText("محاولات كثيرة، حاول بعد "
+                            + AttemptLimit.waitText(left));
+                    Toast.makeText(this, "محاولات كثيرة، حاول بعد "
+                            + AttemptLimit.waitText(left),
+                            Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(this, "كلمة مرور غير صحيحة",
+                            Toast.LENGTH_SHORT).show();
+                }
             }
         });
         box.addView(open);
@@ -4773,7 +4851,9 @@ public class MainActivity extends Activity {
 
     /** أول دخول مسؤول يثبت كلمته على الخادم، وبعدها هي كلمة الخادم. */
     private void claimThenFill(LinearLayout col) {
+        if (!adminAllowed()) { dashFill(col); return; }
         Stats.claimAdmin(this, (r, err) -> {
+            if (!adminAllowed()) { dashFill(col); return; }
             if (err != null)
                 Toast.makeText(this,
                         "كلمة مرور الخادم غير مطابقة، الأرقام قد لا تظهر",
@@ -4830,6 +4910,7 @@ public class MainActivity extends Activity {
     }
 
     private void adminOverview(LinearLayout col, JSONObject st) {
+        if (!adminAllowed()) { emptySmall(col, "غير متاح"); return; }
         section(col, "الإحصائيات", "");
         if (Stats.serverUrl(this).isEmpty()) {
             LinearLayout box = whiteCard();
@@ -4932,15 +5013,17 @@ public class MainActivity extends Activity {
                         adminChangePasswordBody(col)));
         divider(sec);
         addRow(sec, Icons.EYE_OFF, "قفل قسم المسؤول", "", "", true)
-                .setOnClickListener(v -> { Admin.lock(); dashFill(col); });
+                .setOnClickListener(v -> { Admin.lock(this); dashFill(col); });
         col.addView(sec);
     }
 
     private void loadAdminStats(LinearLayout col) {
+        if (!adminAllowed()) return;
         Stats.fetchStats(this, (r, err) -> {
+            if (!adminAllowed()) return;
             if (err == null) adminStats = r;
             else adminStatsError = err;
-            if (dashTab == 0 && Admin.unlocked()) dashFill(col);
+            if (dashTab == 0) dashFill(col);
         });
     }
 
@@ -4966,6 +5049,10 @@ public class MainActivity extends Activity {
     private View adminChangePasswordBody(LinearLayout dashCol) {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
+        if (!adminAllowed()) {
+            emptySmall(col, "غير متاح");
+            return col;
+        }
         LinearLayout box = whiteCard();
         box.setPadding(Ui.dp(this, 16), Ui.dp(this, 14),
                 Ui.dp(this, 16), Ui.dp(this, 14));
@@ -5012,6 +5099,7 @@ public class MainActivity extends Activity {
     }
 
     private void adminNotifications(LinearLayout col) {
+        if (!adminAllowed()) { emptySmall(col, "غير متاح"); return; }
         section(col, "إرسال إشعار", "");
         LinearLayout box = whiteCard();
         box.setPadding(Ui.dp(this, 16), Ui.dp(this, 14),
@@ -5056,6 +5144,7 @@ public class MainActivity extends Activity {
     }
 
     private void adminAnnouncements(LinearLayout col) {
+        if (!adminAllowed()) { emptySmall(col, "غير متاح"); return; }
         section(col, "إعلان شريط الرئيسية", "");
         LinearLayout box = whiteCard();
         box.setPadding(Ui.dp(this, 16), Ui.dp(this, 14),
@@ -5100,6 +5189,7 @@ public class MainActivity extends Activity {
     }
 
     private void adminSupport(LinearLayout col) {
+        if (!adminAllowed()) { emptySmall(col, "غير متاح"); return; }
         section(col, "رسائل الدعم", "");
         LinearLayout list = whiteCard();
         col.addView(list);
@@ -5110,6 +5200,7 @@ public class MainActivity extends Activity {
         }
         addRow(list, Icons.PEN, "جاري جلب الرسائل", "", "", true);
         Stats.fetchSupport(this, (r, err) -> {
+            if (!adminAllowed()) return;
             list.removeAllViews();
             JSONArray rows = r == null ? null : r.optJSONArray("support");
             if (err != null || rows == null) {
@@ -5157,7 +5248,13 @@ public class MainActivity extends Activity {
         EditText input = adminTextField("اكتب رسالتك", 3);
         android.content.SharedPreferences prefs =
                 getSharedPreferences("upp_support", MODE_PRIVATE);
-        input.setText(prefs.getString("draft", ""));
+        String draft = Store.cached(this, "supportDraft");
+        if (draft == null) {
+            draft = prefs.getString("draft", "");
+            if (!draft.isEmpty()) Store.put(this, "supportDraft", draft);
+        }
+        prefs.edit().remove("draft").apply();
+        input.setText(draft == null ? "" : draft);
         box.addView(input, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -5172,11 +5269,11 @@ public class MainActivity extends Activity {
             Stats.sendSupport(this, text, (r, err) -> {
                 save.setText("إرسال الرسالة");
                 if (err != null) {
-                    prefs.edit().putString("draft", text).apply();
+                    Store.put(this, "supportDraft", text);
                     Toast.makeText(this, "تعذر الإرسال، حفظت كمسودة",
                             Toast.LENGTH_LONG).show();
                 } else {
-                    prefs.edit().remove("draft").apply();
+                    Store.remove(this, "supportDraft");
                     input.setText("");
                     Toast.makeText(this, "وصلت رسالتك", Toast.LENGTH_SHORT).show();
                 }

@@ -21,6 +21,7 @@ public class SplashActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        Session.migrateLegacy(this);
         boolean loggedIn = Session.valid(this);
 
         // غير مسجل: موجة سوداء فوق، شريط حالة أسود بأيقونات فاتحة.

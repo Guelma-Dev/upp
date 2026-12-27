@@ -112,12 +112,14 @@ final class Stats {
         } catch (Exception e) { done.onDone(null, "error"); }
     }
 
-    /** مطالبة مرة واحدة: تثبيت كلمة مرور المسؤول على الخادم بهاش في Neon. */
+    /**
+     * مطالبة مرة واحدة: تثبيت كلمة مرور المسؤول على الخادم بهاش في Neon.
+     * كلمة المرور فقط، بلا أي سر مضمن في APK.
+     */
     static void claimAdmin(Context c, Done done) {
         try {
             JSONObject b = new JSONObject();
             b.put("password", Admin.sessionPassword());
-            b.put("claimCode", ClaimSecret.VALUE);
             call(c, "POST", "/api/admin/claim", b, done);
         } catch (Exception e) { done.onDone(null, "error"); }
     }

@@ -2,43 +2,75 @@ package dz.guelma.upp;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.security.keystore.KeyGenParameterSpec;
-import android.security.keystore.KeyProperties;
 import android.util.Base64;
 
 import org.json.JSONObject;
 
 import java.nio.charset.StandardCharsets;
-import java.security.KeyStore;
 
 import javax.crypto.Cipher;
-import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
-/** جلسة Progres + خزنة «تذكرني» بمفتاح Android Keystore. */
+/**
+ * جلسة Progres + خزنة «تذكرني» بمفاتيح Android Keystore.
+ * التوكن وuuid ومعرف المؤسسة والاسم مشفرة AES-GCM في التخزين؛
+ * النص الصريح من النسخ القديمة يرحل للمشفر ويمسح عند أول قراءة.
+ * الخزنة بصيغتها القديمة نفسها (vault_iv/vault_data) لا تمس.
+ */
 public final class Session {
     private static final String PREFS = "upp_session";
     private static final String ALIAS = "upp_vault";
+    private static final String SESSION_ALIAS = "upp_session_key";
+    private static final String[] FIELDS = {"token", "uuid", "etab", "name"};
 
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
     public static void save(Context c, JSONObject login) {
-        prefs(c).edit()
-                .putString("token", login.optString("token"))
-                .putString("uuid", login.optString("uuid"))
-                .putString("etab", login.optString("etablissementId"))
-                .putString("name", login.optString("userName"))
-                .putBoolean("logged_out", false)
-                .apply();
+        SharedPreferences.Editor e = prefs(c).edit();
+        putField(e, "token", login.optString("token"));
+        putField(e, "uuid", login.optString("uuid"));
+        putField(e, "etab", login.optString("etablissementId"));
+        putField(e, "name", login.optString("userName"));
+        e.putBoolean("logged_out", false).apply();
     }
 
-    public static String token(Context c) { return prefs(c).getString("token", ""); }
-    public static String etab(Context c) { return prefs(c).getString("etab", ""); }
-    public static String uuid(Context c) { return prefs(c).getString("uuid", ""); }
-    public static String name(Context c) { return prefs(c).getString("name", ""); }
+    private static void putField(SharedPreferences.Editor e, String field,
+                                 String value) {
+        String enc = Crypto.encrypt(SESSION_ALIAS, value == null ? "" : value);
+        if (enc != null) e.putString(field + "_enc", enc);
+        else e.remove(field + "_enc");
+        e.remove(field); // لا نص صريح أبدا
+    }
+
+    private static String field(Context c, String field) {
+        SharedPreferences p = prefs(c);
+        String enc = p.getString(field + "_enc", null);
+        if (enc != null) {
+            String plain = Crypto.decrypt(SESSION_ALIAS, enc);
+            return plain == null ? "" : plain;
+        }
+        // ترحيل النسخ القديمة: نص صريح يشفّر ويمسح فورا
+        String legacy = p.getString(field, null);
+        if (legacy == null) return "";
+        SharedPreferences.Editor e = p.edit().remove(field);
+        String migrated = Crypto.encrypt(SESSION_ALIAS, legacy);
+        if (migrated != null) e.putString(field + "_enc", migrated);
+        e.apply();
+        return migrated == null ? "" : legacy;
+    }
+
+    /** ترحيل كل الحقول الصريحة القديمة دفعة واحدة إن وجدت. */
+    public static void migrateLegacy(Context c) {
+        for (String f : FIELDS) field(c, f);
+    }
+
+    public static String token(Context c) { return field(c, "token"); }
+    public static String etab(Context c) { return field(c, "etab"); }
+    public static String uuid(Context c) { return field(c, "uuid"); }
+    public static String name(Context c) { return field(c, "name"); }
 
     /** جلسة صالحة: توكن موجود وما انتهاش (exp في JWT) وبلا خروج صريح. */
     public static boolean valid(Context c) {
@@ -58,24 +90,17 @@ public final class Session {
     }
 
     public static void logout(Context c) {
+        Admin.lock(c);
         Photo.clear(c);
         Store.clear(c);
+        Meals.clear(c);
         prefs(c).edit().clear().putBoolean("logged_out", true).apply();
         clearVault(c);
     }
 
-    // ===== خزنة تذكرني =====
+    // ===== خزنة تذكرني (صيغة قديمة ثابتة، لا ترحل ولا تمس) =====
     private static SecretKey key() throws Exception {
-        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
-        ks.load(null);
-        if (ks.containsAlias(ALIAS)) return (SecretKey) ks.getKey(ALIAS, null);
-        KeyGenerator gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-        gen.init(new KeyGenParameterSpec.Builder(ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .build());
-        return gen.generateKey();
+        return Crypto.key(ALIAS);
     }
 
     public static void saveVault(Context c, String user, String pass) {

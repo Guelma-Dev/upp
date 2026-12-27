@@ -1,9 +1,9 @@
 {
-  "versionCode": 27,
-  "versionName": "0.9.6",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.6-f68103a1.apk",
-  "size": 2503537,
-  "sha256": "f68103a13fbcda40980421e7ef3f649ea4ce1142881c10d76f8b1854b90a52c6",
+  "versionCode": 28,
+  "versionName": "0.9.7",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.7-e28da9f1.apk",
+  "size": 2507633,
+  "sha256": "e28da9f1c3586aed6b41fb6196281649676ff1d4b37a2059ca2892fcace646ba",
   "mandatory": false,
-  "notes": "ربط إشعارات Firebase بحسابك"
+  "notes": "تأمين كامل وحد تخمين كلمة المرور"
 }

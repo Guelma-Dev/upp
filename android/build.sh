@@ -21,27 +21,8 @@ export JAVA_HOME="$JDK" PATH="$JDK/bin:$PATH"
 (cd vendor && sha256sum -c SHA256SUMS --quiet) || { echo "PREFLIGHT: vendor fingerprint mismatch"; exit 1; }
 [ -f google-services.json ] || { echo "PREFLIGHT: missing google-services.json"; exit 1; }
 rm -rf build && mkdir -p build/res build/gen build/classes build/dex build/vendor build/res-compiled
-# سر GS من ملف محلي مستبعد من Git (local-secrets.properties، مفتاح gs.secret):
-# يولد GsSecret.java داخل build/ فقط، ولا يُطبع أبدا. غيابه = قيمة فارغة وبناء ينجح
-# (الوجبات تظهر فشلا نظيفا في التطبيق).
-GS_SECRET_VALUE=""
-if [ -f local-secrets.properties ]; then
-  GS_SECRET_VALUE="$(sed -n 's/^gs\.secret=//p' local-secrets.properties | head -n 1 | tr -d '\r' || true)"
-fi
-GS_ESCAPED="$(printf '%s' "$GS_SECRET_VALUE" | sed 's/\\/\\\\/g; s/"/\\"/g')"
-mkdir -p build/gen/dz/guelma/upp
-printf 'package dz.guelma.upp;\n\n/** مولد من local-secrets.properties وقت البناء — لا يحرر ولا يرفع. */\nfinal class GsSecret {\n    static final String VALUE = "%s";\n}\n' \
-  "$GS_ESCAPED" > build/gen/dz/guelma/upp/GsSecret.java
-unset GS_SECRET_VALUE GS_ESCAPED
-# رمز مطالبة المسؤول مرة واحدة من نفس الملف المحلي (admin.claim):
-CLAIM_VALUE=""
-if [ -f local-secrets.properties ]; then
-  CLAIM_VALUE="$(sed -n 's/^admin\.claim=//p' local-secrets.properties | tr -d '\r' || true)"
-fi
-CLAIM_ESCAPED="$(printf '%s' "$CLAIM_VALUE" | sed 's/\\/\\\\/g; s/"/\\"/g')"
-printf 'package dz.guelma.upp;\n\n/** مولد من local-secrets.properties وقت البناء — لا يحرر ولا يرفع. */\nfinal class ClaimSecret {\n    static final String VALUE = "%s";\n}\n' \
-  "$CLAIM_ESCAPED" > build/gen/dz/guelma/upp/ClaimSecret.java
-unset CLAIM_VALUE CLAIM_ESCAPED
+# لا أسرار في APK: توقيع GS من خادم المسؤول (POST /api/gs/sign)
+# ومطالبة المسؤول بكلمة المرور فقط، فلا يولد أي سر وقت البناء.
 # Firebase: فك AARs المضمنة (classes.jar + res) كيما وجبات الجامعة
 python3 - <<'PYEOF'
 import zipfile, glob, os, json

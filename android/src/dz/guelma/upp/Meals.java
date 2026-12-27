@@ -21,15 +21,13 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 
 /**
  * وجبات ONOU/GS كاملة من الهاتف مباشرة، كيما الأصلي (native.js §ONOU/GS):
  * ولاية وإقامة من الوزارة (api-webetu)، جلسة GS من loginpwebetu، وكل طلب
  * GS موقّع HMAC-SHA256 بهيدرز X-Timestamp/X-Nonce/X-Signature على
- * "ts|nonce|body" مع Bearer gs token. السر يأتي من GsSecret المولد وقت
- * البناء من local-secrets.properties المحلي؛ غيابه = فشل نظيف بلا طلب.
+ * "ts|nonce|body" مع Bearer gs token. لا سر في APK: التوقيع يطلب من
+ * خادم المسؤول POST /api/gs/sign بجسم {ts,nonce,body} ويرجع {signature}.
  * عند رفض GS (401/403) يمسح التوكن ويعاد الدخول مرة واحدة ثم يعاد الطلب.
  * الكاش لكل طالب: المعروض يبقى، والفشل لا يمسح شيئا.
  */
@@ -61,7 +59,7 @@ public final class Meals {
     }
 
     private static final class GsFail extends Exception {
-        final String kind; // session | nosecret | net | server
+        final String kind; // session | net | server
         GsFail(String kind, String message) { super(message); this.kind = kind; }
     }
 
@@ -78,42 +76,82 @@ public final class Meals {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    private static String key(Context c, String name) {
+    private static final String CACHE_ALIAS = "upp_meals_key";
+
+    private static String legacyKey(Context c, String name) {
         return Session.uuid(c) + ":" + name;
     }
 
+    /** مفاتيح مهشمة وقيم مشفرة AES-GCM: لا uuid ولا توكن GS صريح في التخزين. */
+    private static String key(Context c, String name) {
+        return "m_" + Crypto.sha256Hex(Session.uuid(c) + ":" + name);
+    }
+
     private static String cached(Context c, String name) {
-        return prefs(c).getString(key(c, name), null);
+        SharedPreferences p = prefs(c);
+        String enc = p.getString(key(c, name), null);
+        if (enc != null) return Crypto.decrypt(CACHE_ALIAS, enc);
+        // ترحيل الكاش الصريح القديم: يشفّر ويمسح فورا
+        String legacy = p.getString(legacyKey(c, name), null);
+        if (legacy == null) return null;
+        long at = p.getLong(legacyKey(c, name) + ":at", 0);
+        SharedPreferences.Editor e = p.edit()
+                .remove(legacyKey(c, name))
+                .remove(legacyKey(c, name) + ":at");
+        String migrated = Crypto.encrypt(CACHE_ALIAS, legacy);
+        if (migrated != null) {
+            e.putString(key(c, name), migrated);
+            if (at > 0) e.putLong(key(c, name) + ":at", at);
+        }
+        e.apply();
+        return migrated == null ? null : legacy;
     }
 
     private static boolean fresh(Context c, String name, long ttl) {
         long at = prefs(c).getLong(key(c, name) + ":at", 0);
+        if (at == 0) {
+            at = prefs(c).getLong(legacyKey(c, name) + ":at", 0);
+            if (at > 0) prefs(c).edit().putLong(key(c, name) + ":at", at)
+                    .remove(legacyKey(c, name) + ":at").apply();
+        }
         return at > 0 && System.currentTimeMillis() - at < ttl;
     }
 
     private static void put(Context c, String name, String body) {
         if (body == null) return;
-        prefs(c).edit().putString(key(c, name), body)
-                .putLong(key(c, name) + ":at", System.currentTimeMillis()).apply();
+        String enc = Crypto.encrypt(CACHE_ALIAS, body);
+        if (enc == null) return; // لا نخزن نصا صريحا بديلا
+        prefs(c).edit().putString(key(c, name), enc)
+                .putLong(key(c, name) + ":at", System.currentTimeMillis())
+                .remove(legacyKey(c, name))
+                .remove(legacyKey(c, name) + ":at")
+                .apply();
     }
 
     private static void drop(Context c, String name) {
-        prefs(c).edit().remove(key(c, name)).remove(key(c, name) + ":at").apply();
+        prefs(c).edit().remove(key(c, name)).remove(key(c, name) + ":at")
+                .remove(legacyKey(c, name))
+                .remove(legacyKey(c, name) + ":at").apply();
+    }
+
+    /** مسح كاش الوجبات كله عند الخروج من الحساب. */
+    public static void clear(Context c) {
+        prefs(c).edit().clear().apply();
     }
 
     private static void setError(Context c, String kind) {
         prefs(c).edit().putString(key(c, "gsErr"), kind == null ? "" : kind).apply();
     }
 
-    /** آخر خطأ: "" أو session أو nosecret أو net أو server. */
+    /** آخر خطأ: "" أو session أو net أو server. */
     public static String lastError(Context c) {
         String e = cached(c, "gsErr");
         return e == null ? "" : e;
     }
 
-    /** السر المحلي موجود في هذا البناء؟ (بلا كشف قيمته) */
+    /** التوقيع من الخادم، فلا سر محلي يلزم: مضبوط دائما. */
     public static boolean configured() {
-        return GsSecret.VALUE != null && !GsSecret.VALUE.isEmpty();
+        return true;
     }
 
     // ===== ولاية وإقامة من الوزارة =====
@@ -208,7 +246,6 @@ public final class Meals {
         x.progres = Session.token(c);
         if (x.uuid.isEmpty() || x.progres.isEmpty())
             throw new GsFail("session", "لا جلسة");
-        if (!configured()) throw new GsFail("nosecret", "لا سر محلي");
         // dia من claims التوكن كيما الأصلي، والبطاقة احتياط.
         x.dia = Net.diaFromToken(x.progres);
         if (x.dia == null || x.dia.trim().isEmpty()) x.dia = Identity.dia(c);
@@ -242,7 +279,7 @@ public final class Meals {
         }
         Net.Result r;
         try {
-            r = gsFetch("POST", "/api/loginpwebetu", null, body, null);
+            r = gsFetch(c, "POST", "/api/loginpwebetu", null, body, null);
         } catch (Exception e) {
             throw new GsFail("net", "");
         }
@@ -272,7 +309,12 @@ public final class Meals {
         return r;
     }
 
-    private static Net.Result gsFetch(String method, String path,
+    /**
+     * طلب GS موقّع بتوقيع الخادم. ينادى من الخلفية فقط: يطلب التوقيع
+     * من POST {Stats.serverUrl}/api/gs/sign بجسم {ts,nonce,body}
+     * ويرجع {signature}، بلا أي سر محلي في APK.
+     */
+    private static Net.Result gsFetch(Context c, String method, String path,
                                       Map<String, String> params, JSONObject body,
                                       String gsToken) throws Exception {
         String bodyStr = body == null ? "" : body.toString();
@@ -291,7 +333,7 @@ public final class Meals {
         Map<String, String> h = new LinkedHashMap<>();
         h.put("X-Timestamp", ts);
         h.put("X-Nonce", nonce);
-        h.put("X-Signature", hmacHex(GsSecret.VALUE, ts + "|" + nonce + "|" + bodyStr));
+        h.put("X-Signature", serverSignature(c, ts, nonce, bodyStr));
         if (gsToken != null && !gsToken.isEmpty())
             h.put("Authorization", "Bearer " + gsToken);
         return Net.request(method, url.toString(),
@@ -317,10 +359,21 @@ public final class Meals {
         return b;
     }
 
-    private static String hmacHex(String secret, String msg) throws Exception {
-        Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-        return hex(mac.doFinal(msg.getBytes(StandardCharsets.UTF_8)));
+    /** توقيع GS من خادم المسؤول؛ فشله فشل خادم نظيف بلا طلب GS. */
+    private static String serverSignature(Context c, String ts, String nonce,
+                                          String bodyStr) throws Exception {
+        String base = Stats.serverUrl(c);
+        if (base == null || base.isEmpty()) throw new GsFail("server", "");
+        JSONObject req = new JSONObject();
+        req.put("ts", ts);
+        req.put("nonce", nonce);
+        req.put("body", bodyStr);
+        Net.Result r = Net.request("POST", base + "/api/gs/sign",
+                req.toString(), "application/json");
+        String sig = r.code >= 200 && r.code < 300
+                ? Store.pick(r.json(), "signature") : "";
+        if (sig.isEmpty()) throw new GsFail("server", "");
+        return sig;
     }
 
     private static String hexRand(int n) {
@@ -372,8 +425,8 @@ public final class Meals {
                 fetchReservations(c);
             } else {
                 String e = lastError(c);
-                // جلسة ميتة أو بلا سر: لا نكرر نفس الفشل على الحجوزات.
-                if (!"session".equals(e) && !"nosecret".equals(e)) fetchReservations(c);
+                // جلسة ميتة: لا نكرر نفس الفشل على الحجوزات.
+                if (!"session".equals(e)) fetchReservations(c);
             }
         }
     }
@@ -390,7 +443,7 @@ public final class Meals {
             return true;
         try {
             Net.Result r = withRefresh(c, x ->
-                    gsFetch("GET", "/api/getdepotres", ctxParams(x), null, x.gs));
+                    gsFetch(c, "GET", "/api/getdepotres", ctxParams(x), null, x.gs));
             if (r.code >= 200 && r.code < 300) {
                 JSONArray out = new JSONArray();
                 JSONArray raw = unwrapList(r.body, "depots");
@@ -416,7 +469,7 @@ public final class Meals {
             Net.Result r = withRefresh(c, x -> {
                 Map<String, String> p = ctxParams(x);
                 p.put("page", "1");
-                return gsFetch("GET", "/api/meal-reservations/student", p, null, x.gs);
+                return gsFetch(c, "GET", "/api/meal-reservations/student", p, null, x.gs);
             });
             if (r.code >= 200 && r.code < 300) {
                 List<JSONObject> rows = new ArrayList<>();
@@ -589,7 +642,7 @@ public final class Meals {
                         }
                         JSONObject body = ctxBody(x);
                         body.put("details", details);
-                        return gsFetch("POST", "/api/reservemeal", null, body, x.gs);
+                        return gsFetch(c, "POST", "/api/reservemeal", null, body, x.gs);
                     });
                     if (r.code >= 200 && r.code < 300) {
                         for (String d : dates) sentOk.add(d + "|" + meal);
@@ -637,7 +690,7 @@ public final class Meals {
             return new Outcome(0, none, "");
         synchronized (LOCK) {
             try {
-                Net.Result r = withRefresh(c, x -> gsFetch("DELETE",
+                Net.Result r = withRefresh(c, x -> gsFetch(c, "DELETE",
                         "/api/reservemeal/" + enc(reservationId.trim()),
                         null, ctxBody(x), x.gs));
                 if (r.code >= 200 && r.code < 300) {
