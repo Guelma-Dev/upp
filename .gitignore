@@ -1,0 +1,10 @@
+# أسرار ومفاتيح محلية — لا تُرفع أبدا
+android/local-secrets.properties
+**/local-secrets.properties
+android/debug.jks
+
+# مخرجات البناء (فيها GsSecret.java المولد من السر المحلي)
+android/build/
+
+# مرجع مفكك فيه أسرار مضمنة — لا يُرفع
+reference/

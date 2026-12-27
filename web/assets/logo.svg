@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <!-- شعار UPP الرسمي: U عريض ونقطة، اختيار محمد رقم 1 (2026-12-27) -->
+  <rect width="120" height="120" rx="30" fill="#141311"/>
+  <path d="M32 28v36a28 28 0 0 0 56 0V28" fill="none" stroke="#f0efea" stroke-width="13" stroke-linecap="round"/>
+  <circle cx="60" cy="58" r="7" fill="#ece9e2"/>
+</svg>

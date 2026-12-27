@@ -1,0 +1,377 @@
+package dz.guelma.upp;
+
+import android.content.Context;
+import android.util.Base64;
+
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * شبكة أصلية: من الهاتف للوزارة مباشرة (docs/api-map.md).
+ * الدخول progres.mesrs.dz، البيانات api-webetu.mesrs.dz/api/infos.
+ */
+public final class Net {
+    private static final String LOGIN_URL = "https://progres.mesrs.dz/api/authentication/v1/";
+    private static final String BASE = "https://api-webetu.mesrs.dz/api/infos";
+    private static final String UA =
+            "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36";
+
+    public static final class Result {
+        public final int code;
+        public final String body;
+        Result(int code, String body) { this.code = code; this.body = body; }
+        public JSONObject json() {
+            try { return new JSONObject(body); } catch (Exception e) { return new JSONObject(); }
+        }
+    }
+
+    private static String read(InputStream in) throws Exception {
+        if (in == null) return "";
+        StringBuilder sb = new StringBuilder();
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) sb.append(line);
+        }
+        return sb.toString();
+    }
+
+    /** دخول Progres: يرجع {token, uuid, etablissementId, userName}. */
+    public static Result login(String user, String pass) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(LOGIN_URL).openConnection();
+        conn.setRequestMethod("POST");
+        conn.setConnectTimeout(20000);
+        conn.setReadTimeout(30000);
+        conn.setDoOutput(true);
+        conn.setRequestProperty("Content-Type", "application/json");
+        conn.setRequestProperty("Accept", "application/json");
+        conn.setRequestProperty("User-Agent", UA);
+        JSONObject body = new JSONObject();
+        body.put("username", user);
+        body.put("password", pass);
+        try (OutputStream os = conn.getOutputStream()) {
+            os.write(body.toString().getBytes(StandardCharsets.UTF_8));
+        }
+        int code = conn.getResponseCode();
+        String text = read(code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream());
+        conn.disconnect();
+        return new Result(code, text);
+    }
+
+    /** جلب بيانات api-webetu بهيدرز الجلسة (api-map.md §0). بلا إعادة uuid. */
+    public static Result get(Context c, String path) throws Exception {
+        return get(c, path, null, false);
+    }
+
+    /**
+     * كما native.js حرفيا: مسارات academic فقط تعاود على 404 بإضافة /{uuid}
+     * (ما عدا banner)، وx-dia-id هو dia الطلب إن وُجد وإلا أول claims.dias.
+     * مسارات progres (cards/bilans/exams/cc/annual/me) بلا إعادة uuid.
+     */
+    public static Result get(Context c, String path, String dia, boolean uuidRetry)
+            throws Exception {
+        Result r = rawGet(c, path, dia);
+        if (r.code == 401 && relogin(c)) r = rawGet(c, path, dia);
+        if (uuidRetry && r.code == 404) {
+            Result retry = rawGet(c, path + "/" + Session.uuid(c), dia);
+            if (retry.code == 200) return retry;
+            return retry.code == 404 ? r : retry;
+        }
+        return r;
+    }
+
+    private static Result rawGet(Context c, String path, String dia) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(BASE + path).openConnection();
+        conn.setConnectTimeout(20000);
+        conn.setReadTimeout(30000);
+        conn.setRequestProperty("Accept", "application/json");
+        conn.setRequestProperty("User-Agent", UA);
+        String token = Session.token(c);
+        conn.setRequestProperty("Authorization", token);
+        JSONObject claims = claims(token);
+        String ind = claims.optString("idIndividu", "");
+        if (!ind.isEmpty()) conn.setRequestProperty("x-ind-id", ind);
+        String d = dia != null && !dia.trim().isEmpty() ? dia.trim() : diaFromToken(token);
+        if (!d.isEmpty() && d.length() <= 40) conn.setRequestProperty("x-dia-id", d);
+        int code = conn.getResponseCode();
+        String text = read(code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream());
+        conn.disconnect();
+        return new Result(code, text);
+    }
+
+    /** إعادة دخول صامتة من خزنة «تذكرني» عند انتهاء الجلسة (بلا refresh token عند الوزارة). */
+    public static synchronized boolean relogin(Context c) {
+        String[] vault = Session.readVault(c);
+        if (vault == null) return false;
+        try {
+            Result r = login(vault[0], vault[1]);
+            if (r.code == 200 && !r.json().optString("token").isEmpty()) {
+                Session.save(c, r.json());
+                return true;
+            }
+        } catch (Exception ignored) { }
+        return false;
+    }
+
+    /** أول dia من claims.dias في JWT (قد تكون قائمة أو نصا مفصولا بفواصل). */
+    public static String diaFromToken(String token) {
+        JSONObject claims = claims(token);
+        org.json.JSONArray dias = claims.optJSONArray("dias");
+        if (dias != null && dias.length() > 0) {
+            JSONObject first = dias.optJSONObject(0);
+            return first != null ? first.optString("id", dias.optString(0)) : dias.optString(0);
+        }
+        Object v = claims.opt("dias");
+        String raw = v == null || v == JSONObject.NULL ? "" : String.valueOf(v);
+        int comma = raw.indexOf(',');
+        return (comma > 0 ? raw.substring(0, comma) : raw).trim();
+    }
+
+    public static final class Bytes {
+        public final int code;
+        public final byte[] data;
+        Bytes(int code, byte[] data) { this.code = code; this.data = data; }
+    }
+
+    /** صورة الطالب الخام من progres.mesrs.dz (api-map.md §4) مع كود HTTP. */
+    public static Bytes photoFetch(Context c) {
+        return authBytes(c, "https://progres.mesrs.dz/api/infos/image/" + Session.uuid(c), true);
+    }
+
+    public static byte[] photoBytes(Context c) {
+        Bytes b = photoFetch(c);
+        return b.code >= 200 && b.code < 300 ? b.data : null;
+    }
+
+    /** شعار المؤسسة: GET progres/api/infos/logoEtablissement/{etabId} (native.js _routeLogo). */
+    public static Bytes logoFetch(Context c) {
+        String etab = Session.etab(c);
+        if (!etab.matches("\\d+")) return new Bytes(400, null);
+        return authBytes(c,
+                "https://progres.mesrs.dz/api/infos/logoEtablissement/" + etab, true);
+    }
+
+    private static Bytes authBytes(Context c, String url, boolean retry401) {
+        try {
+            HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setConnectTimeout(20000);
+            conn.setReadTimeout(30000);
+            conn.setRequestProperty("Authorization", Session.token(c));
+            conn.setRequestProperty("User-Agent", UA);
+            int code = conn.getResponseCode();
+            if (code == 401 && retry401 && relogin(c)) {
+                conn.disconnect();
+                return authBytes(c, url, false);
+            }
+            if (code < 200 || code >= 300) { conn.disconnect(); return new Bytes(code, null); }
+            try (InputStream in = conn.getInputStream();
+                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                conn.disconnect();
+                return new Bytes(code, out.toByteArray());
+            }
+        } catch (Exception e) {
+            return new Bytes(0, null);
+        }
+    }
+
+    /** صورة QR من خدمة qrserver كيما التطبيق القديم (بطاقة 220، SETRAM 140). */
+    public static byte[] qrBytes(String data) {
+        return qrBytes(data, 220);
+    }
+
+    public static byte[] qrBytes(String data, int size) {
+        try {
+            String url = "https://api.qrserver.com/v1/create-qr-code/?size=" + size
+                    + "x" + size + "&margin=0&data="
+                    + java.net.URLEncoder.encode(data, "UTF-8");
+            HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(20000);
+            conn.setRequestProperty("User-Agent", UA);
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) { conn.disconnect(); return null; }
+            try (InputStream in = conn.getInputStream();
+                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                conn.disconnect();
+                return out.toByteArray();
+            }
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * سيرفر جامعة قالمة يقدم سلسلة شهادات ناقصة (intermediate غائب):
+     * موثق في خلفية الأصلي pms_service.py حيث verify=False لهذا الهوست
+     * حصرا. تحقق أندرويد القياسي يرفض الاتصال (SSLHandshakeException)
+     * فتفشل جامعتي كلها رغم صحة المسار والحقول. الحل كيما الأصلي:
+     * لهذا الهوست فقط، جرّب التحقق القياسي أولا، وإن فشل بسبب السلسلة
+     * اقبل الشهادة مع بقاء تحقق اسم الهوست الافتراضي كما هو.
+     */
+    private static javax.net.ssl.SSLSocketFactory pmsTlsFactory;
+
+    private static void relaxPmsTls(HttpURLConnection conn, String url) {
+        try {
+            java.net.URL u = new URL(url);
+            if (!"vp.univ-guelma.dz".equalsIgnoreCase(u.getHost())) return;
+            if (!(conn instanceof javax.net.ssl.HttpsURLConnection)) return;
+            if (pmsTlsFactory == null) {
+                javax.net.ssl.TrustManagerFactory tmf =
+                        javax.net.ssl.TrustManagerFactory.getInstance(
+                                javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm());
+                tmf.init((java.security.KeyStore) null);
+                final javax.net.ssl.X509TrustManager def =
+                        (javax.net.ssl.X509TrustManager) tmf.getTrustManagers()[0];
+                javax.net.ssl.X509TrustManager tm = new javax.net.ssl.X509TrustManager() {
+                    public void checkClientTrusted(java.security.cert.X509Certificate[] c,
+                                                   String a) { }
+                    public void checkServerTrusted(java.security.cert.X509Certificate[] c,
+                                                   String a)
+                            throws java.security.cert.CertificateException {
+                        try { def.checkServerTrusted(c, a); }
+                        catch (java.security.cert.CertificateException e) {
+                            // سلسلة ناقصة من سيرفر الجامعة (كيما verify=False
+                            // في الأصلي): نقبل لهذا الهوست فقط، واسم الهوست
+                            // يتحقق منه الـHostnameVerifier الافتراضي.
+                            if (c == null || c.length == 0) throw e;
+                            c[0].checkValidity();
+                        }
+                    }
+                    public java.security.cert.X509Certificate[] getAcceptedIssuers() {
+                        return def.getAcceptedIssuers();
+                    }
+                };
+                javax.net.ssl.SSLContext ctx =
+                        javax.net.ssl.SSLContext.getInstance("TLS");
+                ctx.init(null, new javax.net.ssl.TrustManager[]{tm}, null);
+                pmsTlsFactory = ctx.getSocketFactory();
+            }
+            ((javax.net.ssl.HttpsURLConnection) conn)
+                    .setSSLSocketFactory(pmsTlsFactory);
+        } catch (Exception ignored) { }
+    }
+
+    /** طلب عام لأي مضيف (PMS/ONOU/نقل/مكتبة) من الهاتف مباشرة. */
+    public static Result request(String method, String url, String body,
+                                 String contentType) throws Exception {
+        return request(method, url, body, contentType, null);
+    }
+
+    /** طلب عام بهيدرز إضافية (توقيع GS: X-Timestamp/X-Nonce/X-Signature + Bearer). */
+    public static Result request(String method, String url, String body,
+                                 String contentType,
+                                 java.util.Map<String, String> headers) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+        relaxPmsTls(conn, url);
+        conn.setRequestMethod(method);
+        boolean pms = url.contains("vp.univ-guelma.dz");
+        conn.setConnectTimeout(pms ? 30000 : 20000);
+        conn.setReadTimeout(pms ? 45000 : 30000);
+        conn.setRequestProperty("Accept", "application/json");
+        conn.setRequestProperty("User-Agent", UA);
+        if (headers != null) {
+            for (java.util.Map.Entry<String, String> h : headers.entrySet()) {
+                if (h.getKey() != null && h.getValue() != null)
+                    conn.setRequestProperty(h.getKey(), h.getValue());
+            }
+        }
+        if (body != null) {
+            conn.setDoOutput(true);
+            if (contentType != null) conn.setRequestProperty("Content-Type", contentType);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(body.getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        int code = conn.getResponseCode();
+        String text = read(code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream());
+        conn.disconnect();
+        return new Result(code, text);
+    }
+
+    public static Result postForm(String url, String form) throws Exception {
+        return request("POST", url, form, "application/x-www-form-urlencoded");
+    }
+
+    /** نموذج لخادم بطيء (PMS الجامعة يعلق كثيرا): مهلات الأصلي 30/45 وأطول، وإغلاق الاتصال. */
+    public static Result postFormSlow(String url, String form) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+        relaxPmsTls(conn, url);
+        conn.setRequestMethod("POST");
+        conn.setConnectTimeout(30000);
+        conn.setReadTimeout(60000);
+        conn.setDoOutput(true);
+        conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+        conn.setRequestProperty("Accept", "application/json");
+        conn.setRequestProperty("User-Agent", UA);
+        conn.setRequestProperty("Connection", "close");
+        try (OutputStream os = conn.getOutputStream()) {
+            os.write(form.getBytes(StandardCharsets.UTF_8));
+        }
+        int code = conn.getResponseCode();
+        String text = read(code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream());
+        conn.disconnect();
+        return new Result(code, text);
+    }
+
+    public static Result postJson(String url, JSONObject body) throws Exception {
+        return request("POST", url, body.toString(), "application/json");
+    }
+
+    public static Result getAbs(String url) throws Exception {
+        return request("GET", url, null, null);
+    }
+
+    /** POST على api-webetu بهيدرز الجلسة (تجديد إقامة/طعن). */
+    public static Result postApi(Context c, String path) throws Exception {
+        return postApi(c, path, null, true);
+    }
+
+    public static Result postApi(Context c, String path, String dia) throws Exception {
+        return postApi(c, path, dia, true);
+    }
+
+    private static Result postApi(Context c, String path, String dia, boolean retry401)
+            throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(BASE + path).openConnection();
+        conn.setRequestMethod("POST");
+        conn.setConnectTimeout(20000);
+        conn.setReadTimeout(30000);
+        conn.setRequestProperty("Accept", "application/json");
+        conn.setRequestProperty("User-Agent", UA);
+        String token = Session.token(c);
+        conn.setRequestProperty("Authorization", token);
+        JSONObject claims = claims(token);
+        String ind = claims.optString("idIndividu", "");
+        if (!ind.isEmpty()) conn.setRequestProperty("x-ind-id", ind);
+        String d = dia != null && !dia.trim().isEmpty() ? dia.trim() : diaFromToken(token);
+        if (!d.isEmpty() && d.length() <= 40) conn.setRequestProperty("x-dia-id", d);
+        int code = conn.getResponseCode();
+        String text = read(code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream());
+        conn.disconnect();
+        if (code == 401 && retry401 && relogin(c)) return postApi(c, path, dia, false);
+        return new Result(code, text);
+    }
+
+    private static JSONObject claims(String token) {
+        try {
+            String[] parts = token.split("\\.");
+            String payload = new String(Base64.decode(parts[1],
+                    Base64.URL_SAFE | Base64.NO_PADDING | Base64.NO_WRAP), StandardCharsets.UTF_8);
+            return new JSONObject(payload);
+        } catch (Exception e) {
+            return new JSONObject();
+        }
+    }
+}

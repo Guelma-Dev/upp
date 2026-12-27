@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>UPP — بوابة الطالب</title>
+<meta name="theme-color" content="#141311">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<div id="splash" aria-hidden="true">
+  <div class="splash-top">
+    <div class="splash-waves">
+      <svg class="waves wave-beige" viewBox="0 0 480 320" preserveAspectRatio="none">
+        <path d="M0 0h480v222c-72 58-152 74-238 42C158 232 88 166 0 150z" fill="#d8d2c4"/>
+      </svg>
+      <svg class="waves wave-black" viewBox="0 0 480 320" preserveAspectRatio="none">
+        <path d="M0 0h480v190c-68 54-144 68-226 36C170 194 94 130 0 118z" fill="#141311"/>
+      </svg>
+    </div>
+    <div class="splash-logo">
+      <svg viewBox="0 0 120 120" fill="none" stroke="#141311" stroke-width="13" stroke-linecap="round"><path class="draw" d="M32 28v36a28 28 0 0 0 56 0V28"/><circle class="dot" cx="60" cy="58" r="7" fill="#141311" stroke="none"/></svg>
+    </div>
+    <h1><span>بوابة</span> <span>الطالب</span></h1>
+  </div>
+  <svg class="splash-arch" viewBox="0 0 200 160" fill="none" stroke="#d8d2c4" stroke-width="3" stroke-linecap="round"><path d="M100 8c4 14 34 26 44 52 6 16 6 34 6 52v40M100 8C96 22 66 34 56 60c-6 16-6 34-6 52v40M34 152h132"/></svg>
+</div>
+
+<section class="screen" id="login">
+ <div class="login-inner" id="loginInner">
+  <div class="login-top">
+    <svg class="waves wave-beige" viewBox="0 0 480 320" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 0h480v222c-72 58-152 74-238 42C158 232 88 166 0 150z" fill="#d8d2c4"/>
+    </svg>
+    <svg class="waves wave-black" viewBox="0 0 480 320" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 0h480v190c-68 54-144 68-226 36C170 194 94 130 0 118z" fill="#141311"/>
+    </svg>
+    <div class="login-logo" aria-hidden="true">
+      <svg viewBox="0 0 120 120" fill="none" stroke="#141311" stroke-width="13" stroke-linecap="round"><path d="M32 28v36a28 28 0 0 0 56 0V28"/><circle cx="60" cy="58" r="7" fill="#141311" stroke="none"/></svg>
+    </div>
+    <h1>بوابة الطالب</h1>
+    <p>أهلاً بعودتك</p>
+  </div>
+  <div class="login-err" id="loginErr"></div>
+  <form id="loginForm" novalidate>
+    <div class="field" id="fieldUser">
+      <label for="loginUser">رقم التسجيل</label>
+      <div class="inputrow"><span class="fic" data-ic="idcard"></span><input id="loginUser" inputmode="numeric" autocomplete="username"></div>
+    </div>
+    <div class="field" id="fieldPass">
+      <label for="loginPass">كلمة السر</label>
+      <div class="inputrow"><span class="fic" data-ic="lock"></span><input id="loginPass" type="password" autocomplete="current-password"><button type="button" class="eye" id="eyeBtn" data-ic="eye" aria-label="إظهار كلمة السر"></button></div>
+    </div>
+    <div class="login-row">
+      <button type="button" class="remember" id="rememberBtn" aria-pressed="true"><span class="check on" id="rememberSwitch"></span>تذكرني</button>
+    </div>
+    <button class="login-btn" id="loginBtn" type="submit">تسجيل الدخول</button>
+  </form>
+  <button class="demo-link" onclick="enterDemo()">معاينة</button>
+ </div>
+</section>
+
+
+<section class="screen" id="home">
+  <div class="demo-badge" id="demoBadge">معاينة</div>
+  <div class="update-card" id="updateCard"><b id="updateTitle">تحديث جديد</b><p id="updateNotes"></p><div class="rowbtns"><button class="go" id="updateGo">تحديث</button><button class="later" id="updateLater">لاحقاً</button></div></div>
+  <div class="head">
+    <div><div class="date" data-ic="calendar">الأحد 27 ديسمبر</div><h1>أهلاً محمد</h1></div>
+    <button class="iconbtn" data-ic="bell" aria-label="الإشعارات"><span class="dot"></span></button>
+  </div>
+  <div class="pillbar" data-ic="clock">4 حصص اليوم</div>
+  <div class="hero">
+    <svg class="arch" viewBox="0 0 200 160" fill="#fff"><path d="M100 6c4 14 34 26 44 52 6 16 6 34 6 52H50c0-18 0-36 6-52C66 32 96 20 100 6z"/><rect x="34" y="112" width="132" height="48" rx="4"/></svg>
+    <span class="badge" data-ic="spark">الحصة القادمة</span>
+    <div class="time">08:00</div>
+    <h2>مقدمة في الذكاء الاصطناعي</h2>
+    <div class="meta"><span data-ic="book">محاضرة</span><span data-ic="pin">القاعة H2.7</span><span data-ic="user">نوار فيصل</span></div>
+    <hr>
+    <button class="cta" onclick="show('schedule')">عرض الرزنامة <span data-ic="chev"></span></button>
+  </div>
+  <div class="sec"><h3>حصص اليوم</h3><span>4 حصص</span></div>
+  <div class="list" id="todayList"></div>
+  <div class="sec"><h3>وصول سريع</h3></div>
+  <div class="list">
+    <button class="row" onclick="show('services')"><span class="ic" data-ic="grid"></span><span class="tx"><b>كل الخدمات</b></span><span class="chev" data-ic="chev"></span></button>
+    <button class="row" onclick="show('subjects')"><span class="ic" data-ic="layers"></span><span class="tx"><b>المواد والمعاملات</b></span><span class="chev" data-ic="chev"></span></button>
+    <button class="row" onclick="show('calc')"><span class="ic" data-ic="calc"></span><span class="tx"><b>حاسبة المعدل</b></span><span class="chev" data-ic="chev"></span></button>
+    <button class="row" onclick="show('library')"><span class="ic" data-ic="library"></span><span class="tx"><b>المكتبة</b></span><span class="chev" data-ic="chev"></span></button>
+  </div>
+</section>
+
+<section class="screen" id="services">
+  <div class="title">الخدمات</div>
+  <div class="sec"><h3>النتائج الدراسية</h3></div>
+  <div class="list">
+    <button class="row" onclick="soon('علامات الامتحانات','file')"><span class="ic" data-ic="file"></span><span class="tx"><b>علامات الامتحانات</b></span><span class="chev" data-ic="chev"></span></button>
+    <button class="row" onclick="soon('التقييم المستمر','pen')"><span class="ic" data-ic="pen"></span><span class="tx"><b>التقييم المستمر</b></span><span class="chev" data-ic="chev"></span></button>
+    <button class="row" onclick="show('calc')"><span class="ic" data-ic="calc"></span><span class="tx"><b>حاسبة المعدل</b></span><span class="chev" data-ic="chev"></span></button>
+    <button class="row" onclick="soon('الديون','wallet')"><span class="ic" data-ic="wallet"></span><span class="tx"><b>الديون</b></span><span class="chev" data-ic="chev"></span></button>
+  </div>
+  <div class="sec"><h3>الحياة الجامعية</h3></div>
+  <div class="list">
+    <button class="row" onclick="soon('الوجبات','food')"><span class="ic" data-ic="food"></span><span class="tx"><b>الوجبات</b></span><span class="chev" data-ic="chev"></span></button>
+    <button class="row" onclick="soon('النقل الحي','bus')"><span class="ic" data-ic="bus"></span><span class="tx"><b>النقل الحي</b></span><span class="chev" data-ic="chev"></span></button>
+    <button class="row" onclick="soon('الامتحانات','calendar')"><span class="ic" data-ic="calendar"></span><span class="tx"><b>الامتحانات</b></span><span class="chev" data-ic="chev"></span></button>
+    <button class="row" onclick="show('percent')"><span class="ic" data-ic="percent"></span><span class="tx"><b>النسب المئوية للمقاييس</b></span><span class="chev" data-ic="chev"></span></button>
+    <button class="row" onclick="soon('جامعتي، قالمة','building')"><span class="ic" data-ic="building"></span><span class="tx"><b>جامعتي، قالمة</b></span><span class="chev" data-ic="chev"></span></button>
+  </div>
+  <div class="sec"><h3>الملف الجامعي</h3></div>
+  <div class="list">
+    <button class="row" onclick="soon('ملفي الشامل','idcard')"><span class="ic" data-ic="idcard"></span><span class="tx"><b>ملفي الشامل</b></span><span class="chev" data-ic="chev"></span></button>
+    <button class="row" onclick="soon('تسجيلاتي','file')"><span class="ic" data-ic="file"></span><span class="tx"><b>تسجيلاتي</b></span><span class="chev" data-ic="chev"></span></button>
+    <button class="row" onclick="soon('المجموعة والفوج','users')"><span class="ic" data-ic="users"></span><span class="tx"><b>المجموعة والفوج</b></span><span class="chev" data-ic="chev"></span></button>
+    <button class="row" onclick="soon('العطلة الأكاديمية','plane')"><span class="ic" data-ic="plane"></span><span class="tx"><b>العطلة الأكاديمية</b></span><span class="chev" data-ic="chev"></span></button>
+    <button class="row" onclick="soon('لوحة التحكم','settings')"><span class="ic" data-ic="settings"></span><span class="tx"><b>لوحة التحكم</b></span><span class="chev" data-ic="chev"></span></button>
+  </div>
+</section>
+
+<section class="screen" id="soon">
+  <button class="back" onclick="show('services')"><span data-ic="chev"></span>الخدمات</button>
+  <div class="empty"><div class="ic" id="soonIc"></div><b id="soonTitle"></b><p>قريباً</p></div>
+</section>
+
+<section class="screen" id="grades">
+  <div class="title">كشف النقاط</div>
+  <select class="select"><option>السنة الحالية</option></select>
+  <div class="empty"><div class="ic" data-ic="hourglass"></div><b>لا توجد نقاط منشورة بعد</b></div>
+</section>
+
+<section class="screen" id="schedule">
+  <div class="title">الرزنامة الأسبوعية</div><p class="sub">السداسي 3</p>
+  <div class="days"><button class="on">الأحد</button><button>الاثنين</button><button>الثلاثاء</button><button>الأربعاء</button><button>الخميس</button></div>
+  <div id="classList"></div>
+</section>
+
+<section class="screen" id="subjects">
+  <div class="title">المواد والمعاملات</div><p class="sub">السداسي الأول</p>
+  <div class="list" id="subjectList"></div>
+  <div class="sec"><h3>السداسي الثاني</h3></div>
+  <div class="empty"><div class="ic" data-ic="layers"></div><b>لا توجد مواد بعد</b></div>
+</section>
+
+<section class="screen" id="calc">
+  <button class="back" onclick="show('services')"><span data-ic="chev"></span>الخدمات</button>
+  <div class="title">حاسبة المعدل</div>
+  <div class="result"><small>المعدل</small><div class="num" id="avgNum">--</div><p id="avgNote"></p></div>
+  <div class="list" id="calcList"></div>
+</section>
+
+<section class="screen" id="percent">
+  <button class="back" onclick="show('services')"><span data-ic="chev"></span>الخدمات</button>
+  <div class="title">النسب المئوية للمقاييس</div>
+  <div class="list" id="percentList"></div>
+</section>
+
+<section class="screen" id="card">
+  <div class="title">بطاقة الطالب</div>
+  <div class="sid-rotbox"><div class="sid-card" id="sidCard" onclick="this.classList.toggle('is-flipped')" role="button" aria-label="اقلب البطاقة">
+<div class="sid-face sid-front"><img class="sid-bg" src="assets/carte-front.jpg" alt="">
+<div class="sid-head28"><div class="sid-unititle">طالب جامعي</div></div>
+<div class="sid-body50"><span class="sid-photocol"><span class="sid-photo"><span class="sid-avatar">م</span></span></span>
+<div class="sid-fields"><div class="sid-row"><span class="sid-lbl">اللقب</span><span class="sid-val"><span dir="ltr">BRAHIMI</span><span>براهيمي</span></span></div>
+<div class="sid-row"><span class="sid-lbl">الاسم</span><span class="sid-val"><span dir="ltr">Mohamed</span><span>محمد</span></span></div>
+<div class="sid-row"><span class="sid-lbl">تاريخ و مكان الميلاد</span><span class="sid-val"><span>قالمة</span></span></div>
+<div class="sid-row"><span class="sid-lbl">الميدان</span><span class="sid-val"><span>علوم اقتصادية و التسيير و علوم تجارية</span></span></div>
+<div class="sid-row"><span class="sid-lbl">الفرع</span><span class="sid-val"><span>علوم مالية ومحاسبة</span></span></div></div>
+<div class="sid-qrcol"><div class="sid-qr"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 3h7v7H3zM5 5v3h3V5zM14 3h7v7h-7zM16 5v3h3V5zM3 14h7v7H3zM5 16v3h3v-3zM14 14h3v3h-3zM20 14h1v3h-1zM14 20h3v1h-3zM18 18h3v3h-3z"/></svg></div></div></div>
+<div class="sid-foot12"><span class="sid-reg" dir="ltr">UN2401••••••••</span><span class="sid-year">السنة الجامعية 2026/2027</span></div></div>
+<div class="sid-face sid-backface"><img class="sid-bg" src="assets/carte-back.jpg" alt="">
+<div class="sid-head28"><div class="sid-unititle">طالب جامعي</div></div>
+<div class="sid-body50"><span class="sid-photocol"><span class="sid-photo"><span class="sid-avatar">م</span></span></span>
+<div class="sid-fields"><div class="sid-row"><span class="sid-lbl">اللقب</span><span class="sid-val"><span dir="ltr">BRAHIMI</span><span>براهيمي</span></span></div>
+<div class="sid-row"><span class="sid-lbl">الاسم</span><span class="sid-val"><span dir="ltr">Mohamed</span><span>محمد</span></span></div>
+<div class="sid-row"><span class="sid-lbl">تاريخ و مكان الميلاد</span><span class="sid-val"><span>قالمة</span></span></div>
+<div class="sid-row"><span class="sid-lbl">الميدان</span><span class="sid-val"><span>علوم اقتصادية و التسيير و علوم تجارية</span></span></div>
+<div class="sid-row"><span class="sid-lbl">الفرع</span><span class="sid-val"><span>علوم مالية ومحاسبة</span></span></div></div>
+<div class="sid-qrcol"><div class="sid-qr"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 3h7v7H3zM5 5v3h3V5zM14 3h7v7h-7zM16 5v3h3V5zM3 14h7v7H3zM5 16v3h3v-3zM14 14h3v3h-3zM20 14h1v3h-1zM14 20h3v1h-3zM18 18h3v3h-3z"/></svg></div></div></div>
+<div class="sid-foot12"><span class="sid-reg" dir="ltr">UN2401••••••••</span><span class="sid-year">السنة الجامعية 2026/2027</span></div></div>
+</div></div>
+  
+</section>
+
+<section class="screen" id="library">
+  <div class="title">المكتبة الرقمية</div>
+  <div class="chips"><button class="on">الدروس المفتوحة</button><button>سكريبد</button></div>
+  <input class="search" placeholder="بحث">
+  <div class="sec"><h3>المستودع</h3></div>
+  <div class="list">
+    <button class="row"><span class="ic" data-ic="building"></span><span class="tx"><b>مستودع تيزي وزو</b></span><span class="chev" data-ic="chev"></span></button>
+    <button class="row"><span class="ic" data-ic="grad"></span><span class="tx"><b>مستودع التكوين المتواصل UFC</b></span><span class="chev" data-ic="chev"></span></button>
+  </div>
+  <div class="sec"><h3>التخصص أو المقياس</h3></div>
+  <div class="chips"><button>اقتصاد</button><button>محاسبة</button><button>قانون</button><button>تسيير</button><button>الإعلام والاتصال</button><button>علم الاجتماع</button><button>إعلام آلي</button><button>رياضيات</button><button>جذع مشترك</button></div>
+</section>
+
+<section class="screen" id="account">
+  <div class="title">حسابي</div>
+  <div class="profile"><div class="avatar" data-ic="userbig"></div><div><b>محمد براهيمي</b><small>علوم مالية ومحاسبة</small></div></div>
+  <div class="sec"><h3>الإشعارات</h3></div>
+  <div class="list">
+    <div class="row"><span class="ic" data-ic="bell"></span><span class="tx"><b>الإشعارات</b></span><button class="switch on" onclick="this.classList.toggle('on')" aria-label="الإشعارات"></button></div>
+    <div class="row"><span class="ic" data-ic="food"></span><span class="tx"><b>الحجز التلقائي للوجبات</b></span><button class="switch" onclick="this.classList.toggle('on')" aria-label="الحجز التلقائي"></button></div>
+    <div class="row"><span class="ic" data-ic="grad"></span><span class="tx"><b>تذكير المحاضرات</b></span><button class="switch on" onclick="this.classList.toggle('on')" aria-label="تذكير المحاضرات"></button></div>
+    <div class="row"><span class="ic" data-ic="calendar"></span><span class="tx"><b>تذكير الامتحانات</b></span><button class="switch on" onclick="this.classList.toggle('on')" aria-label="تذكير الامتحانات"></button></div>
+  </div>
+  <div class="list">
+    <button class="row"><span class="ic" data-ic="info"></span><span class="tx"><b>الإصدار</b></span><span class="chip soft">0.1.0</span></button>
+    <button class="row" onclick="logout()"><span class="ic" data-ic="logout"></span><span class="tx"><b class="danger">تسجيل الخروج</b></span></button>
+  </div>
+  
+</section>
+
+<nav id="nav">
+  <button class="on" data-s="home" onclick="show('home')"><span data-ic="home"></span>الرئيسية</button>
+  <button data-s="grades" onclick="show('grades')"><span data-ic="chart"></span>النقاط</button>
+  <button data-s="card" onclick="show('card')"><span data-ic="idcard"></span>البطاقة</button>
+  <button data-s="library" onclick="show('library')"><span data-ic="library"></span>المكتبة</button>
+  <button data-s="account" onclick="show('account')"><span data-ic="user"></span>حسابي</button>
+</nav>
+
+
+<script src="js/icons.js"></script>
+<script src="js/api.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

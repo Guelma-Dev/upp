@@ -1,0 +1,6 @@
+# أسرار ومفاتيح محلية — لا تُرفع أبدا
+/local-secrets.properties
+/debug.jks
+
+# مخرجات البناء (فيها GsSecret.java المولد من السر المحلي)
+/build/
