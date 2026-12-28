@@ -1759,22 +1759,96 @@ public class MainActivity extends Activity {
             emptySmall(col, refreshing ? "جاري الجلب" : "لا توجد مواد منشورة");
             return col;
         }
-        LinearLayout list = whiteCard();
+        // نسخة 1 «دوائر المعامل» (اختيار محمد من النسخ اللوكال):
+        // بطاقة بيضاء منفصلة لكل مادة، دائرة سوداء كبيرة فيها المعامل،
+        // وحبات امتحان/مستمر، وأيقونة طبقات في الطرف.
         double sum = 0;
         boolean allCoef = true;
-        for (int i = 0; i < rows.size(); i++) {
-            String[] r = rows.get(i);
+        for (String[] r : rows) {
             if (r[3].isEmpty()) allCoef = false;
             sum += numVal(r[3]);
-            addRow(list, Icons.LAYERS, r[0], pctLine(r),
-                    r[3].isEmpty() ? "" : "معامل " + r[3], i == rows.size() - 1 && !allCoef);
+            col.addView(subjectCard(r));
         }
-        if (allCoef && sum > 0)
-            addRow(list, Icons.POINTS, "مجموع المعاملات", "",
-                    sum == Math.floor(sum) ? String.valueOf((long) sum)
-                            : String.format(Locale.US, "%.2f", sum), true);
-        col.addView(list);
+        if (allCoef && sum > 0) {
+            String total = sum == Math.floor(sum) ? String.valueOf((long) sum)
+                    : String.format(Locale.US, "%.2f", sum);
+            col.addView(subjectCard(new String[]{"مجموع المعاملات", "", "", total, ""}));
+        }
         return col;
+    }
+
+    /** بطاقة مادة «دوائر المعامل»: دائرة سوداء بالمعامل وحبات النسب. */
+    private View subjectCard(String[] r) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackground(Ui.card(Color.WHITE, 0, 26, this));
+        card.setElevation(Ui.dp(this, 1.5f));
+        card.setPadding(Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16));
+
+        LinearLayout circle = new LinearLayout(this);
+        circle.setOrientation(LinearLayout.VERTICAL);
+        circle.setGravity(Gravity.CENTER);
+        circle.setBackground(Ui.card(Ui.INK, 0, 999, this));
+        String coef = r[3].isEmpty() ? "–"
+                : (numVal(r[3]) == Math.floor(numVal(r[3]))
+                        ? String.valueOf((long) numVal(r[3])) : r[3]);
+        TextView coefNum = Ui.text(this, coef, 26, Ui.black(this), Color.WHITE);
+        coefNum.setGravity(Gravity.CENTER);
+        circle.addView(coefNum);
+        TextView coefLbl = Ui.text(this, "معامل", 11, Ui.bold(this), Color.WHITE);
+        coefLbl.setGravity(Gravity.CENTER);
+        coefLbl.setAlpha(0.75f);
+        circle.addView(coefLbl);
+        LinearLayout.LayoutParams circleP = new LinearLayout.LayoutParams(
+                Ui.dp(this, 66), Ui.dp(this, 66));
+        circleP.setMarginEnd(Ui.dp(this, 14));
+        card.addView(circle, circleP);
+
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        TextView name = Ui.text(this, r[0], 17, Ui.bold(this), Ui.INK);
+        tx.addView(name);
+        String[] labels = {"امتحان ", "مستمر ", "وسطية "};
+        String[] vals = {r[1], r[2], r[4]};
+        LinearLayout pills = new LinearLayout(this);
+        pills.setOrientation(LinearLayout.HORIZONTAL);
+        boolean anyPill = false;
+        for (int s = 0; s < 3; s++) {
+            if (vals[s].isEmpty() || (s == 2 && numVal(vals[s]) == 0)) continue;
+            TextView pill = Ui.text(this, labels[s] + pct(vals[s]), 13,
+                    Ui.bold(this), Ui.INK);
+            pill.setBackground(Ui.card(Ui.BEIGE, 0, 999, this));
+            pill.setPadding(Ui.dp(this, 11), Ui.dp(this, 4), Ui.dp(this, 11), Ui.dp(this, 4));
+            LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (anyPill) pp.setMarginStart(Ui.dp(this, 7));
+            pills.addView(pill, pp);
+            anyPill = true;
+        }
+        if (anyPill) {
+            LinearLayout.LayoutParams pillsP = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            pillsP.topMargin = Ui.dp(this, 9);
+            tx.addView(pills, pillsP);
+        }
+        card.addView(tx, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        Icons icon = new Icons(this, Icons.LAYERS, Ui.INK, 1.8f);
+        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(
+                Ui.dp(this, 24), Ui.dp(this, 24));
+        ip.setMarginStart(Ui.dp(this, 10));
+        card.addView(icon, ip);
+
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        cp.bottomMargin = Ui.dp(this, 11);
+        card.setLayoutParams(cp);
+        return card;
     }
 
     /**
