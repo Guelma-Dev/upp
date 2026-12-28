@@ -1,9 +1,9 @@
 {
-  "versionCode": 29,
-  "versionName": "0.9.8",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.8-8943ae10.apk",
-  "size": 2478961,
-  "sha256": "8943ae10423b828208e7b388627897807b8d8a34ef496d0aab37b3c13ea7cf5c",
+  "versionCode": 30,
+  "versionName": "0.9.9",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.9-ebcdfb31.apk",
+  "size": 2483057,
+  "sha256": "ebcdfb316cbbeb25e4851988a1b518fc20526c0ba200cd21cba411d5c1b5f3b1",
   "mandatory": false,
   "notes": "إصلاح أيقونة التطبيق"
 }

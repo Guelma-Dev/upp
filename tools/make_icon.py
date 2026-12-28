@@ -25,7 +25,10 @@ def draw(size, adaptive_fg=False):
     # ساقان + قوس: نرسم قوسا سميكا ونمد الساقين
     d.line([X(32),Y(28),X(32),Y(64)],fill=BG,width=w)
     d.line([X(88),Y(28),X(88),Y(64)],fill=BG,width=w)
-    d.arc([X(32),Y(36),X(88),Y(92)],start=0,end=180,fill=BG,width=w)
+    # PIL يرسم سمك القوس لداخل صندوق الإحاطة، فالصندوق الأصلي خلّى القوس
+    # أضيق من الساقين وظهرت درجة/قص عند الالتقاء. نوسع الصندوق بنصف السمك
+    # فيصير القوس امتدادا واحدا للساقين كيما مسار LogoView.
+    d.arc([X(32)-w/2,Y(36)-w/2,X(88)+w/2,Y(92)+w/2],start=0,end=180,fill=BG,width=w)
     for cx,cy in [(32,28),(88,28)]:
         r=w/2; d.ellipse([X(cx)-r,Y(cy)-r,X(cx)+r,Y(cy)+r],fill=BG)
     r=7/120*scale*s
