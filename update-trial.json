@@ -1,9 +1,9 @@
 {
-  "versionCode": 32,
-  "versionName": "0.9.11",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.11-174f032f.apk",
+  "versionCode": 33,
+  "versionName": "0.9.12",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.12-960cdb9c.apk",
   "size": 2483057,
-  "sha256": "174f032f4e8610cdd1f70840daa3836d29aec9794e065688c386577b517b1954",
+  "sha256": "960cdb9c6aedb739b61e7b7d1fa6d98af168a557a3d9003f478dcd31d13ad73c",
   "mandatory": false,
-  "notes": "النقاط: كشف النقاط والتقويم بالعربي"
+  "notes": "إصلاح التقويم بالعربي وكشف النقاط وقفزة الرئيسية"
 }

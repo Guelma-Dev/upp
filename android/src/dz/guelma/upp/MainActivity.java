@@ -55,6 +55,9 @@ public class MainActivity extends Activity {
     private int statusInset = 0;
     private View topScrim;
     private boolean refreshing = false;
+    // جلب النقاط وحدها: يطفى كي تكمل طلبات النقاط، ماشي كي يكمل كلش
+    private volatile boolean gradesLoading = false;
+    private boolean suppressAnim = false;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -88,7 +91,11 @@ public class MainActivity extends Activity {
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             lp.topMargin = Ui.dp(this, 2);
             item.addView(label, lp);
-            item.setOnClickListener(v -> select(idx));
+            item.setOnClickListener(v -> {
+                select(idx);
+                // كشف فارغ بلا جلب جار: عاود الجلب بدل «جاري الجلب» معلقة
+                if (idx == 1 && !refreshing && !Grades.hasAny(this)) refreshAll();
+            });
             Ui.press(item);
             nav.addView(item, new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -124,7 +131,7 @@ public class MainActivity extends Activity {
             topScrim.setLayoutParams(sp);
             if (top != statusInset) {
                 statusInset = top;
-                if (content.getChildCount() > 0 && backStack.isEmpty()) select(current);
+                if (content.getChildCount() > 0) refreshInPlace();
             }
             return insets;
         });
@@ -145,7 +152,7 @@ public class MainActivity extends Activity {
             org.json.JSONArray srv = Stats.announcementsOf(r);
             if (srv.length() > 0) {
                 announcements = srv;
-                if (backStack.isEmpty() && current == 0) select(0);
+                if (current == 0) refreshInPlace();
             }
         });
         maybeLock();
@@ -154,22 +161,66 @@ public class MainActivity extends Activity {
     private void refreshAll() {
         if (refreshing) return;
         refreshing = true;
+        gradesLoading = true;
         new Thread(() -> {
-            Identity.refresh(this);
-            Grades.refresh(this);
-            Subjects.refresh(this);
-            Services.refresh(this);
-            Meals.refresh(this);
-            Campus.refreshPms(this);
-            Campus.refreshBus(this);
-            Photo.refresh(this);
-            Photo.refreshLogo(this);
-            Notify.scanPms(this);
-            runOnUiThread(() -> {
+            try {
+                Identity.refresh(this);
+                Grades.refresh(this);
+                Subjects.refresh(this);
+            } catch (Exception ignored) {
+            } finally {
+                // النقاط وصلت (أو فشلت): حدّث الشاشة دروك، ما تستناش
+                // PMS والصور والباص (عشرات الطلبات بمهلات طويلة)
+                gradesLoading = false;
+                runOnUiThread(this::refreshInPlace);
+            }
+            try {
+                Services.refresh(this);
+                Meals.refresh(this);
+                Campus.refreshPms(this);
+                Campus.refreshBus(this);
+                Photo.refresh(this);
+                Photo.refreshLogo(this);
+                Notify.scanPms(this);
+            } catch (Exception ignored) {
+            } finally {
                 refreshing = false;
-                if (!isFinishing() && backStack.isEmpty()) select(current);
-            });
+                gradesLoading = false;
+                runOnUiThread(this::refreshInPlace);
+            }
         }).start();
+    }
+
+    /**
+     * تحديث المحتوى بعد وصول البيانات بلا قفزة: نفس التبويب يعاد
+     * بناؤه بلا حركة دخول، وموضع التمرير يرجع كما كان.
+     */
+    private void refreshInPlace() {
+        if (isFinishing() || !backStack.isEmpty() || currentView == null) return;
+        ScrollView old = findScroll(currentView);
+        final int y = old == null ? 0 : old.getScrollY();
+        suppressAnim = true;
+        try {
+            select(current);
+        } finally {
+            suppressAnim = false;
+        }
+        if (y > 0) {
+            ScrollView fresh = findScroll(currentView);
+            if (fresh != null) fresh.post(() -> fresh.scrollTo(0, y));
+        }
+    }
+
+    private static ScrollView findScroll(View v) {
+        if (v instanceof ScrollView) return (ScrollView) v;
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                ScrollView f = findScroll(g.getChildAt(i));
+                if (f != null) return f;
+            }
+        }
+        return null;
     }
 
     private void select(int idx) {
@@ -199,11 +250,13 @@ public class MainActivity extends Activity {
     private void showScreen(View screen) {
         currentView = screen;
         content.removeAllViews();
-        screen.setAlpha(0f);
-        screen.setTranslationY(Ui.dp(this, 10));
         content.addView(screen, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        screen.animate().alpha(1f).translationY(0).setDuration(220).start();
+        if (!suppressAnim) {
+            screen.setAlpha(0f);
+            screen.setTranslationY(Ui.dp(this, 10));
+            screen.animate().alpha(1f).translationY(0).setDuration(220).start();
+        }
     }
 
     private void subScreen(String title, View body) {
@@ -1656,31 +1709,79 @@ public class MainActivity extends Activity {
      * امتحان+مستمر أبدا؛ إن غاب يؤخذ من كشف النقاط mc.coefficient
      * بمطابقة الاسم (بهذا يكون مجموع سداسي محمد الأول 17).
      */
+    /** هل النص فيه حروف عربية فعلا؟ حقل *Ar عند الوزارة يجي أحيانا فرنسي. */
+    private static boolean hasArabic(String s) {
+        if (s == null) return false;
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch >= '\u0600' && ch <= '\u06FF') return true;
+        }
+        return false;
+    }
+
     /** اسم مقياس عربي من الفرنسي بمطابقة المعاملات/الكشف/الامتحانات. */
     private java.util.Map<String, String> frArMap() {
         java.util.Map<String, String> map = new java.util.HashMap<>();
-        // احتياط أخير لأسماء فرنسية معروفة إن غاب الاسم العربي من كل الردود
-        String[][] known = {
-            {"mathematiques financieres", "رياضيات مالية"},
-            {"fondamentaux du management moderne 1", "أساسيات الإدارة الحديثة 1"},
-            {"fondamentaux du management moderne", "أساسيات الإدارة الحديثة"},
-            {"statistiques 3", "إحصاء 3"},
-            {"comptabilite de gestion", "محاسبة التسيير"},
-            {"economie monetaire", "اقتصاد نقدي"},
-            {"macroeconomie 1", "اقتصاد كلي 1"},
-            {"finances publiques", "مالية عمومية"},
-            {"anglais economique general", "الإنجليزية الاقتصادية العامة"},
-            {"introduction a l'intelligence artificielle", "مقدمة في الذكاء الاصطناعي"},
-            {"methodologie", "منهجية"},
-        };
-        for (String[] k : known) map.put(k[0], k[1]);
         // مسح عام: أي زوج مفاتيح *Ar/*Fr بنفس البادئة في أي رد مخزن
-        // (معاملات/كشف/امتحانات/تقويم/سنوي) يربط الفرنسي بالعربي
+        // (معاملات/كشف/امتحانات/تقويم/سنوي) يربط الفرنسي بالعربي —
+        // بشرط قيمة *Ar عربية فعلا، وإلا الفرنسي يطغى على الترجمة
         collectFrAr(Subjects.coefficients(this), map);
         collectFrAr(Grades.bilans(this), map);
         collectFrAr(Grades.examens(this), map);
         collectFrAr(Grades.cc(this), map);
         collectFrAr(Grades.annual(this), map);
+        // ترجمة معروفة أخيرا: تربح دائما إن غاب العربي من كل الردود
+        // أو جاء حقل *Ar نفسه بالفرنسي (حال التقويم notesCC)
+        String[][] known = {
+            {"mathematiques financieres", "رياضيات مالية"},
+            {"fondamentaux du management moderne 1", "أساسيات الإدارة الحديثة 1"},
+            {"fondamentaux du management moderne 2", "أساسيات الإدارة الحديثة 2"},
+            {"fondamentaux du management moderne", "أساسيات الإدارة الحديثة"},
+            {"statistiques 3", "إحصاء 3"},
+            {"statistiques 1", "إحصاء 1"},
+            {"statistiques 2", "إحصاء 2"},
+            {"statistique descriptive", "إحصاء وصفي"},
+            {"comptabilite de gestion", "محاسبة التسيير"},
+            {"comptabilite analytique", "محاسبة تحليلية"},
+            {"comptabilite generale", "محاسبة عامة"},
+            {"comptabilite financiere", "محاسبة مالية"},
+            {"economie monetaire", "اقتصاد نقدي"},
+            {"economie d'entreprise", "اقتصاد المؤسسة"},
+            {"macroeconomie 1", "اقتصاد كلي 1"},
+            {"macroeconomie 2", "اقتصاد كلي 2"},
+            {"macroeconomie", "اقتصاد كلي"},
+            {"microeconomie 1", "اقتصاد جزئي 1"},
+            {"microeconomie 2", "اقتصاد جزئي 2"},
+            {"microeconomie", "اقتصاد جزئي"},
+            {"finances publiques", "مالية عمومية"},
+            {"finance d'entreprise", "مالية المؤسسة"},
+            {"gestion financiere", "تسيير مالي"},
+            {"analyse financiere", "تحليل مالي"},
+            {"marches financiers", "أسواق مالية"},
+            {"droit commercial", "قانون تجاري"},
+            {"droit des affaires", "قانون الأعمال"},
+            {"anglais economique general", "الإنجليزية الاقتصادية العامة"},
+            {"anglais", "لغة إنجليزية"},
+            {"introduction a l'intelligence artificielle", "مقدمة في الذكاء الاصطناعي"},
+            {"methodologie", "منهجية"},
+            {"informatique", "إعلام آلي"},
+            {"marketing", "تسويق"},
+            {"gestion des ressources humaines", "تسيير الموارد البشرية"},
+            {"fiscalite", "جباية"},
+            {"audit", "تدقيق"},
+            {"controle de gestion", "مراقبة التسيير"},
+            {"recherche operationnelle", "بحوث العمليات"},
+            {"probabilites", "احتمالات"},
+            {"algebre", "جبر"},
+            {"analyse mathematique", "تحليل رياضي"},
+            {"entrepreneuriat", "مقاولاتية"},
+            {"commerce international", "تجارة دولية"},
+            {"banque", "بنوك"},
+            {"assurance", "تأمين"},
+            {"communication", "اتصال"},
+            {"ethique", "أخلاقيات"},
+        };
+        for (String[] k : known) map.put(k[0], k[1]);
         return map;
     }
 
@@ -1697,13 +1798,13 @@ public class MainActivity extends Activity {
                 if (k.endsWith("Fr") && v instanceof String) {
                     String ar = o.optString(k.substring(0, k.length() - 2) + "Ar", "");
                     String fr = normName((String) v);
-                    if (!fr.isEmpty() && !ar.trim().isEmpty()) map.put(fr, ar.trim());
+                    if (!fr.isEmpty() && hasArabic(ar)) map.put(fr, ar.trim());
                 }
                 // matiereLibelleAr يقابل mcLibelleFr في علامات الامتحانات
                 if (k.equals("mcLibelleFr") && v instanceof String) {
                     String ar = o.optString("matiereLibelleAr", "");
                     String fr = normName((String) v);
-                    if (!fr.isEmpty() && !ar.trim().isEmpty()) map.put(fr, ar.trim());
+                    if (!fr.isEmpty() && hasArabic(ar)) map.put(fr, ar.trim());
                 }
                 collectFrAr(v, map);
             }
@@ -1712,9 +1813,26 @@ public class MainActivity extends Activity {
 
     private String arName(String ar, String fr,
                           java.util.Map<String, String> frAr) {
-        if (ar != null && !ar.trim().isEmpty()) return ar.trim();
+        // حقل *Ar عربي فعلا: هو الاسم. إن جاء فرنسيا (notesCC) يعامل
+        // كمصدر فرنسي ويترجم، لا يعرض كما هو.
+        if (hasArabic(ar)) return ar.trim();
         String mapped = frAr.get(normName(fr));
-        return mapped != null ? mapped : (fr == null ? "" : fr.trim());
+        if (mapped != null) return mapped;
+        mapped = frAr.get(normName(ar));
+        if (mapped != null) return mapped;
+        if (fr != null && !fr.trim().isEmpty()) return fr.trim();
+        return ar == null ? "" : ar.trim();
+    }
+
+    /** فترة بالعربي: Semestre 1 تصبح السداسي 1، والعربي يبقى. */
+    private static String periodAr(String p) {
+        if (p == null || p.trim().isEmpty() || hasArabic(p)) return p == null ? "" : p.trim();
+        String t = p.trim()
+                .replaceAll("(?i)semestre", "السداسي")
+                .replaceAll("(?i)trimestre", "الثلاثي")
+                .replaceAll("(?i)annee", "السنة")
+                .replaceAll("(?i)session", "الدورة");
+        return t;
     }
 
     private List<String[]> subjectRows() {
@@ -1743,12 +1861,14 @@ public class MainActivity extends Activity {
             }
         }
         List<String[]> out = new ArrayList<>();
+        java.util.Map<String, String> frAr = frArMap();
         JSONArray coefs = Subjects.coefficients(this);
         for (int i = 0; i < coefs.length(); i++) {
             JSONObject o = coefs.optJSONObject(i);
             if (o == null) continue;
-            String name = Store.pick(o, "mcLibelleAr", "mcLibelleFr", "matiereLibelleAr",
-                    "matiere", "libelleAr", "libelle");
+            String name = arName(
+                    Store.pick(o, "mcLibelleAr", "matiereLibelleAr", "libelleAr"),
+                    Store.pick(o, "mcLibelleFr", "matiere", "libelle"), frAr);
             if (name.isEmpty()) continue;
             String exam = Store.num(o, "coefficientExamen", "coefExam");
             String cont = Store.num(o, "coefficientControleContinu", "coefCC");
@@ -2155,16 +2275,18 @@ public class MainActivity extends Activity {
         tabsP.topMargin = Ui.dp(this, 12);
         col.addView(tabs, tabsP);
 
+        java.util.Map<String, String> frAr = frArMap();
         // ---- كشف النقاط: بطاقة لكل فترة، أقسام وحدات UE، معدل وأرصدة ----
         JSONArray bilans = gradesTab == 0 ? Grades.bilans(this) : new JSONArray();
-        if (gradesTab == 0 && bilans.length() == 0 && refreshing) {
+        if (gradesTab == 0 && bilans.length() == 0) {
             section(col, "كشف النقاط", "");
-            emptySmall(col, "جاري الجلب");
+            emptySmall(col, gradesLoading ? "جاري الجلب"
+                    : "لا يوجد كشف نقاط منشور بعد");
         }
         for (int i = 0; i < bilans.length(); i++) {
             JSONObject b = bilans.optJSONObject(i);
             if (b == null) continue;
-            String period = Store.pick(b, "periodeLibelleAr", "periodeLibelleFr", "periodeLibelle");
+            String period = periodAr(Store.pick(b, "periodeLibelleAr", "periodeLibelleFr", "periodeLibelle"));
             section(col, period.isEmpty() ? "كشف النقاط" : period, "");
             LinearLayout list = whiteCard();
             String credit = Store.num(b, "creditAcquis");
@@ -2209,7 +2331,8 @@ public class MainActivity extends Activity {
                     for (int m = 0; m < mcs.length(); m++) {
                         JSONObject mc = mcs.optJSONObject(m);
                         if (mc == null) continue;
-                        String name = Store.pick(mc, "mcLibelleAr", "mcLibelleFr");
+                        String name = arName(Store.pick(mc, "mcLibelleAr"),
+                                Store.pick(mc, "mcLibelleFr"), frAr);
                         if (name.isEmpty()) continue;
                         anyMc = true;
                         StringBuilder meta = new StringBuilder();
@@ -2243,11 +2366,12 @@ public class MainActivity extends Activity {
         section(col, "علامات الامتحانات",
                 examRows.isEmpty() ? "" : examRows.size() + " علامة");
         if (examRows.isEmpty()) {
-            emptySmall(col, refreshing ? "جاري الجلب" : "لا توجد علامات منشورة");
+            emptySmall(col, gradesLoading ? "جاري الجلب" : "لا توجد علامات منشورة");
         } else {
             for (int i = 0; i < examRows.size(); i++) {
                 JSONObject g = examRows.get(i);
-                String name = Store.pick(g, "matiereLibelleAr", "mcLibelleAr", "mcLibelleFr");
+                String name = arName(Store.pick(g, "matiereLibelleAr", "mcLibelleAr"),
+                        Store.pick(g, "mcLibelleFr"), frAr);
                 StringBuilder meta = new StringBuilder();
                 String session = Store.pick(g, "planningSessionIntitule");
                 String sessionAr = session.toLowerCase(Locale.ROOT).contains("session_1")
@@ -2281,7 +2405,7 @@ public class MainActivity extends Activity {
                     "mcLibelleAr", "mcLibelleFr", "matiereLibelleAr").isEmpty())
                 continue;
             // الاسم الفرنسي وحده في الرد: يترجم من المعاملات/الكشف
-            String period = Store.pick(g, "llPeriodeAr", "llPeriode");
+            String period = periodAr(Store.pick(g, "llPeriodeAr", "llPeriode", "llPeriodeFr"));
             if (period.isEmpty()) period = "التقويم";
             List<JSONObject> group = ccByPeriod.get(period);
             if (group == null) {
@@ -2293,12 +2417,11 @@ public class MainActivity extends Activity {
         }
         section(col, "التقويم", ccCount == 0 ? "" : ccCount + " علامة");
         if (ccByPeriod.isEmpty()) {
-            emptySmall(col, refreshing ? "جاري الجلب" : "لا توجد علامات منشورة");
+            emptySmall(col, gradesLoading ? "جاري الجلب" : "لا توجد علامات منشورة");
         } else {
             for (java.util.Map.Entry<String, List<JSONObject>> e : ccByPeriod.entrySet()) {
                 section(col, e.getKey(), "");
                 List<JSONObject> group = e.getValue();
-                java.util.Map<String, String> frAr = frArMap();
                 for (int i = 0; i < group.size(); i++) {
                     JSONObject g = group.get(i);
                     String name = arName(
