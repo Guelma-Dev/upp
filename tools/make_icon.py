@@ -9,11 +9,15 @@ def draw(size, adaptive_fg=False):
     img=Image.new("RGBA",(s,s),(0,0,0,0))
     d=ImageDraw.Draw(img)
     if not adaptive_fg:
-        r=int(s*30/120)
-        d.rounded_rectangle([0,0,s-1,s-1],radius=r,fill=INK)
+        # خلفية سوداء كاملة الحواف: قناع اللانشر هو اللي يشكل الزوايا،
+        # فلا تبقى زوايا شفافة ولا يقص الشعار عند تكبير اللانشر للأيقونة القديمة.
+        d.rectangle([0,0,s-1,s-1],fill=INK)
     # هندسة LogoView على شبكة 120: U من (32,28) إلى (88,28)، قوس سفلي، سمك 13، نقطة (60,58) r7
-    # adaptive: المحتوى داخل منطقة الأمان 66% الوسطى
-    scale=0.66 if adaptive_fg else 1.0
+    # الشعار نفسه يشغل 57.5% من عرض الشبكة، فالمقياس السابق (0.66 adaptive
+    # و1.0 legacy) خلاه ~57% من الأيقونة الظاهرة ويبان مقصوصا مع أقنعة
+    # اللانشر. المقياسان هنا يخلونه ~45% من الظاهر ومتمركزا، داخل منطقة
+    # الأمان (66dp من 108) بهامش واسع من كل جهة.
+    scale=0.52 if adaptive_fg else 0.78
     off=(1-scale)/2
     def X(v): return (off+scale*v/120)*s
     def Y(v): return (off+scale*v/120)*s
