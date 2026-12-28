@@ -1079,6 +1079,7 @@ public class MainActivity extends Activity {
         if (bmp != null) {
             ImageView iv = new ImageView(this);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setImageAlpha(255);
             iv.setImageBitmap(bmp);
             box.addView(iv, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
@@ -2745,6 +2746,7 @@ public class MainActivity extends Activity {
         if (photo != null) {
             ImageView iv = new ImageView(this);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setImageAlpha(255);
             iv.setImageBitmap(photo);
             box.addView(iv, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,

@@ -33,6 +33,8 @@ public final class StudentCardView extends View {
     private boolean flipped = false;
     private ValueAnimator anim;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint bitmapPaint = new Paint(
+            Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     public StudentCardView(Context c) {
@@ -168,13 +170,11 @@ public final class StudentCardView extends View {
         paint.setColor(Color.WHITE);
         cv.drawRect(cardRect, paint);
         Bitmap bg = back ? backBg : frontBg;
+        bitmapPaint.setAlpha(255);
         if (bg != null)
-            cv.drawBitmap(bg, null, cardRect, paint);
-        cv.save();
-        cv.translate(-cw / 2f, -ch / 2f);
-        drawFace(cv, cw, ch, back);
-        cv.restore();
-        // لمعة بلاستيك خفيفة مائلة
+            cv.drawBitmap(bg, null, cardRect, bitmapPaint);
+        // لمعة بلاستيك خفيفة مائلة على الخلفية برك، قبل وجه البطاقة:
+        // ما تجيش فوق الصورة فما تبانش باهتة/شفافة.
         paint.setShader(new android.graphics.LinearGradient(
                 -cw / 2f, -ch / 2f, cw * 0.18f, ch / 2f,
                 new int[]{Color.argb(38, 255, 255, 255),
@@ -184,6 +184,10 @@ public final class StudentCardView extends View {
                 android.graphics.Shader.TileMode.CLAMP));
         cv.drawRect(cardRect, paint);
         paint.setShader(null);
+        cv.save();
+        cv.translate(-cw / 2f, -ch / 2f);
+        drawFace(cv, cw, ch, back);
+        cv.restore();
         cv.restoreToCount(saved);
         // حد رفيع وإضاءة حافة داخلية
         paint.setStyle(Paint.Style.STROKE);
@@ -212,7 +216,9 @@ public final class StudentCardView extends View {
         float photoY = bodyTop + (bodyH - photoH) / 2f;
         RectF photoRect = new RectF(photoX, photoY, photoX + photoW, photoY + photoH);
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(Color.argb(110, 236, 233, 226)); // بيج شفاف، ماشي أبيض ضخم فارغ
+        // خلفية معتمة، والصورة بفرشاة مستقلة معتمة تماما:
+        // قبل كانت ترسم بفرشاة الخلفية الشفافة (alpha 110) فبانت باهتة.
+        paint.setColor(photo != null ? Color.WHITE : Color.rgb(236, 233, 226));
         cv.drawRoundRect(photoRect, 1.2f * em, 1.2f * em, paint);
         if (photo != null) {
             cv.save();
@@ -220,7 +226,8 @@ public final class StudentCardView extends View {
             pc.addRoundRect(photoRect, 1.2f * em, 1.2f * em, Path.Direction.CW);
             cv.clipPath(pc);
             Rect src = centerCrop(photo, photoW / photoH);
-            cv.drawBitmap(photo, src, photoRect, paint);
+            bitmapPaint.setAlpha(255);
+            cv.drawBitmap(photo, src, photoRect, bitmapPaint);
             cv.restore();
         } else {
             text.setColor(Color.rgb(154, 163, 181));
@@ -290,7 +297,8 @@ public final class StudentCardView extends View {
             paint.setColor(Color.WHITE);
             cv.drawRect(qrX - 0.6f * em, qrY - 0.6f * em,
                     qrX + qrSize + 0.6f * em, qrY + qrSize + 0.6f * em, paint);
-            cv.drawBitmap(qr, null, new RectF(qrX, qrY, qrX + qrSize, qrY + qrSize), paint);
+            bitmapPaint.setAlpha(255);
+            cv.drawBitmap(qr, null, new RectF(qrX, qrY, qrX + qrSize, qrY + qrSize), bitmapPaint);
         }
 
         // قدم 12%: رقم التسجيل والسنة
