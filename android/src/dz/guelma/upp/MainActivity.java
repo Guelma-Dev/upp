@@ -191,6 +191,38 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private static final int REQ_PHOTO = 77;
+
+    /** اختيار صورة محلية من الهاتف بديلا لصورة الوزارة. */
+    private void pickLocalPhoto() {
+        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+        intent.setType("image/*");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        try {
+            startActivityForResult(
+                    Intent.createChooser(intent, "صورة الطالب"), REQ_PHOTO);
+        } catch (Exception e) {
+            Toast.makeText(this, "تعذر فتح الصور", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode,
+                                              Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_PHOTO || resultCode != RESULT_OK
+                || data == null || data.getData() == null) return;
+        android.net.Uri uri = data.getData();
+        new Thread(() -> {
+            boolean ok = Photo.saveLocal(this, uri);
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                Toast.makeText(this, ok ? "حفظت الصورة" : "تعذر حفظ الصورة",
+                        Toast.LENGTH_SHORT).show();
+                if (ok) refreshInPlace();
+            });
+        }).start();
+    }
+
     /**
      * تحديث المحتوى بعد وصول البيانات بلا قفزة: نفس التبويب يعاد
      * بناؤه بلا حركة دخول، وموضع التمرير يرجع كما كان.
@@ -2494,6 +2526,41 @@ public class MainActivity extends Activity {
         cp.bottomMargin = Ui.dp(this, 10);
         card.setLayoutParams(cp);
         col.addView(card);
+        LinearLayout photoRow = new LinearLayout(this);
+        photoRow.setOrientation(LinearLayout.HORIZONTAL);
+        photoRow.setGravity(Gravity.CENTER);
+        TextView pickPhoto = chip(Photo.hasLocal(this) ? "تغيير الصورة" : "اختيار صورة", false);
+        pickPhoto.setTextSize(14.5f);
+        pickPhoto.setBackground(Ui.card(Color.WHITE, Ui.BORDER, 999, this));
+        pickPhoto.setTextColor(Ui.INK);
+        pickPhoto.setPadding(Ui.dp(this, 22), Ui.dp(this, 12), Ui.dp(this, 22), Ui.dp(this, 12));
+        pickPhoto.setOnClickListener(v -> pickLocalPhoto());
+        Ui.press(pickPhoto);
+        photoRow.addView(pickPhoto);
+        if (Photo.hasLocal(this)) {
+            TextView deletePhoto = chip("حذف الصورة", false);
+            deletePhoto.setTextSize(14.5f);
+            deletePhoto.setBackground(Ui.card(Color.WHITE, Ui.BORDER, 999, this));
+            deletePhoto.setTextColor(Ui.INK);
+            deletePhoto.setPadding(Ui.dp(this, 22), Ui.dp(this, 12), Ui.dp(this, 22), Ui.dp(this, 12));
+            deletePhoto.setOnClickListener(v -> {
+                Photo.deleteLocal(this);
+                Toast.makeText(this, "حذفت الصورة", Toast.LENGTH_SHORT).show();
+                refreshInPlace();
+            });
+            Ui.press(deletePhoto);
+            LinearLayout.LayoutParams delP = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            delP.setMarginStart(Ui.dp(this, 10));
+            photoRow.addView(deletePhoto, delP);
+        }
+        LinearLayout.LayoutParams photoP = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        photoP.topMargin = Ui.dp(this, 2);
+        photoP.bottomMargin = Ui.dp(this, 10);
+        col.addView(photoRow, photoP);
         Runnable syncToggle = () -> {
             boolean back = card.isFlipped();
             tStudent.setBackground(Ui.card(back ? Ui.BEIGE : Ui.INK, 0, 999, this));
@@ -2673,10 +2740,23 @@ public class MainActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         FrameLayout box = new FrameLayout(this);
         box.setBackground(Ui.card(Ui.BEIGE, Ui.BORDER, 18, this));
-        Icons icon = new Icons(this, Icons.USER, Ui.INK, 2.1f);
-        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 30));
-        ip.gravity = Gravity.CENTER;
-        box.addView(icon, ip);
+        box.setClipToOutline(true);
+        Bitmap photo = Photo.cached(this);
+        if (photo != null) {
+            ImageView iv = new ImageView(this);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setImageBitmap(photo);
+            box.addView(iv, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT));
+        } else {
+            Icons icon = new Icons(this, Icons.USER, Ui.INK, 2.1f);
+            FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 30));
+            ip.gravity = Gravity.CENTER;
+            box.addView(icon, ip);
+        }
+        box.setOnClickListener(v -> pickLocalPhoto());
+        Ui.press(box);
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Ui.dp(this, 64), Ui.dp(this, 64));
         bp.setMarginEnd(Ui.dp(this, 16));
         row.addView(box, bp);
@@ -2872,6 +2952,16 @@ public class MainActivity extends Activity {
                 .setOnClickListener(v -> subScreen("تسجيلاتي", registrationsBody()));
         mealsRow(list, Icons.CARD, "بطاقة الطالب", "", false)
                 .setOnClickListener(v -> select(2));
+        mealsRow(list, Icons.USER, "صورة الطالب",
+                Photo.hasLocal(this) ? "محلية" : "اختيار", false)
+                .setOnClickListener(v -> pickLocalPhoto());
+        if (Photo.hasLocal(this))
+            mealsRow(list, Icons.USER, "حذف الصورة المحلية", "", false)
+                    .setOnClickListener(v -> {
+                        Photo.deleteLocal(this);
+                        Toast.makeText(this, "حذفت الصورة", Toast.LENGTH_SHORT).show();
+                        refreshInPlace();
+                    });
         mealsRow(list, Icons.USER, "ملفي الشامل", "", true)
                 .setOnClickListener(v -> subScreen("ملفي الشامل", profileBody()));
         col.addView(list);
