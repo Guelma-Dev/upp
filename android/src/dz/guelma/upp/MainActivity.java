@@ -1554,10 +1554,10 @@ public class MainActivity extends Activity {
         col.setOrientation(LinearLayout.VERTICAL);
         section(col, "النتائج الدراسية", "");
         LinearLayout a = whiteCard();
-        addRow(a, Icons.FILE, "علامات الامتحانات", "", "", false)
-                .setOnClickListener(v -> select(1));
-        addRow(a, Icons.PEN, "التقييم المستمر", "", "", false)
-                .setOnClickListener(v -> select(1));
+        addRow(a, Icons.FILE, "كشف النقاط", "", "", false)
+                .setOnClickListener(v -> { gradesTab = 0; select(1); });
+        addRow(a, Icons.PEN, "التقويم", "", "", false)
+                .setOnClickListener(v -> { gradesTab = 1; select(1); });
         addRow(a, Icons.CALC, "حاسبة المعدل", "", "", false)
                 .setOnClickListener(v -> subScreen("حاسبة المعدل", calculatorBody()));
         addRow(a, Icons.WALLET, "الديون", "", "", true)
@@ -1604,7 +1604,9 @@ public class MainActivity extends Activity {
     /** تطبيع اسم مقياس للمطابقة بين المعاملات وكشف النقاط. */
     private static String normName(String s) {
         if (s == null) return "";
-        return s.replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+        String t = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "");
+        return t.replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
                 .replace('ة', 'ه').replaceAll("\\s+", " ").trim()
                 .toLowerCase(Locale.ROOT);
     }
@@ -1657,33 +1659,55 @@ public class MainActivity extends Activity {
     /** اسم مقياس عربي من الفرنسي بمطابقة المعاملات/الكشف/الامتحانات. */
     private java.util.Map<String, String> frArMap() {
         java.util.Map<String, String> map = new java.util.HashMap<>();
-        JSONArray coefs = Subjects.coefficients(this);
-        for (int i = 0; i < coefs.length(); i++) {
-            JSONObject o = coefs.optJSONObject(i);
-            if (o == null) continue;
-            String fr = normName(Store.pick(o, "mcLibelleFr"));
-            String ar = Store.pick(o, "mcLibelleAr", "matiereLibelleAr");
-            if (!fr.isEmpty() && !ar.isEmpty()) map.put(fr, ar);
-        }
-        JSONArray bilans = Grades.bilans(this);
-        for (int i = 0; i < bilans.length(); i++) {
-            JSONObject b = bilans.optJSONObject(i);
-            JSONArray ues = b == null ? null : b.optJSONArray("bilanUes");
-            if (ues == null) continue;
-            for (int u = 0; u < ues.length(); u++) {
-                JSONArray mcs = ues.optJSONObject(u) == null ? null
-                        : ues.optJSONObject(u).optJSONArray("bilanMcs");
-                if (mcs == null) continue;
-                for (int m = 0; m < mcs.length(); m++) {
-                    JSONObject mc = mcs.optJSONObject(m);
-                    if (mc == null) continue;
-                    String fr = normName(Store.pick(mc, "mcLibelleFr"));
-                    String ar = Store.pick(mc, "mcLibelleAr");
-                    if (!fr.isEmpty() && !ar.isEmpty()) map.put(fr, ar);
+        // احتياط أخير لأسماء فرنسية معروفة إن غاب الاسم العربي من كل الردود
+        String[][] known = {
+            {"mathematiques financieres", "رياضيات مالية"},
+            {"fondamentaux du management moderne 1", "أساسيات الإدارة الحديثة 1"},
+            {"fondamentaux du management moderne", "أساسيات الإدارة الحديثة"},
+            {"statistiques 3", "إحصاء 3"},
+            {"comptabilite de gestion", "محاسبة التسيير"},
+            {"economie monetaire", "اقتصاد نقدي"},
+            {"macroeconomie 1", "اقتصاد كلي 1"},
+            {"finances publiques", "مالية عمومية"},
+            {"anglais economique general", "الإنجليزية الاقتصادية العامة"},
+            {"introduction a l'intelligence artificielle", "مقدمة في الذكاء الاصطناعي"},
+            {"methodologie", "منهجية"},
+        };
+        for (String[] k : known) map.put(k[0], k[1]);
+        // مسح عام: أي زوج مفاتيح *Ar/*Fr بنفس البادئة في أي رد مخزن
+        // (معاملات/كشف/امتحانات/تقويم/سنوي) يربط الفرنسي بالعربي
+        collectFrAr(Subjects.coefficients(this), map);
+        collectFrAr(Grades.bilans(this), map);
+        collectFrAr(Grades.examens(this), map);
+        collectFrAr(Grades.cc(this), map);
+        collectFrAr(Grades.annual(this), map);
+        return map;
+    }
+
+    private static void collectFrAr(Object node, java.util.Map<String, String> map) {
+        if (node instanceof JSONArray) {
+            JSONArray a = (JSONArray) node;
+            for (int i = 0; i < a.length(); i++) collectFrAr(a.opt(i), map);
+        } else if (node instanceof JSONObject) {
+            JSONObject o = (JSONObject) node;
+            java.util.Iterator<String> keys = o.keys();
+            while (keys.hasNext()) {
+                String k = keys.next();
+                Object v = o.opt(k);
+                if (k.endsWith("Fr") && v instanceof String) {
+                    String ar = o.optString(k.substring(0, k.length() - 2) + "Ar", "");
+                    String fr = normName((String) v);
+                    if (!fr.isEmpty() && !ar.trim().isEmpty()) map.put(fr, ar.trim());
                 }
+                // matiereLibelleAr يقابل mcLibelleFr في علامات الامتحانات
+                if (k.equals("mcLibelleFr") && v instanceof String) {
+                    String ar = o.optString("matiereLibelleAr", "");
+                    String fr = normName((String) v);
+                    if (!fr.isEmpty() && !ar.trim().isEmpty()) map.put(fr, ar.trim());
+                }
+                collectFrAr(v, map);
             }
         }
-        return map;
     }
 
     private String arName(String ar, String fr,
@@ -2110,12 +2134,13 @@ public class MainActivity extends Activity {
         LinearLayout col = h[0];
         col.addView(Ui.text(this, "النقاط", 26, Ui.black(this), Ui.INK));
 
-        // ثلاث بطاقات منظمة بتبويبات: امتحانات / مستمر / نسب المقاييس
+        // تبويبان برك: كشف النقاط / التقويم (نسب المقاييس في المواد والمعاملات)
         LinearLayout tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         tabs.setBackground(Ui.card(Ui.BEIGE, 0, 999, this));
         tabs.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
-        String[] tabNames = {"علامات الامتحانات", "التقييم المستمر", "نسب المقاييس"};
+        if (gradesTab > 1) gradesTab = 0;
+        String[] tabNames = {"كشف النقاط", "التقويم"};
         for (int t = 0; t < tabNames.length; t++) {
             final int tab = t;
             TextView tv = chip(tabNames[t], gradesTab == t);
@@ -2244,7 +2269,7 @@ public class MainActivity extends Activity {
         }
 
         }
-        // ---- التقييم المستمر: مجمع بالفترة كما في الأصلي ----
+        // ---- التقويم: مجمع بالفترة، أسماء عربية واتجاه عربي ----
         if (gradesTab == 1) {
         JSONArray cc = Grades.cc(this);
         java.util.Map<String, List<JSONObject>> ccByPeriod = new java.util.LinkedHashMap<>();
@@ -2252,11 +2277,12 @@ public class MainActivity extends Activity {
         for (int i = 0; i < cc.length(); i++) {
             JSONObject g = cc.optJSONObject(i);
             if (g == null) continue;
-            if (Store.pick(g, "rattachementMcMcLibelleAr", "rattachementMcMcLibelleFr").isEmpty())
+            if (Store.pick(g, "rattachementMcMcLibelleAr", "rattachementMcMcLibelleFr",
+                    "mcLibelleAr", "mcLibelleFr", "matiereLibelleAr").isEmpty())
                 continue;
             // الاسم الفرنسي وحده في الرد: يترجم من المعاملات/الكشف
             String period = Store.pick(g, "llPeriodeAr", "llPeriode");
-            if (period.isEmpty()) period = "التقييم المستمر";
+            if (period.isEmpty()) period = "التقويم";
             List<JSONObject> group = ccByPeriod.get(period);
             if (group == null) {
                 group = new ArrayList<>();
@@ -2265,7 +2291,7 @@ public class MainActivity extends Activity {
             group.add(g);
             ccCount++;
         }
-        section(col, "التقييم المستمر", ccCount == 0 ? "" : ccCount + " علامة");
+        section(col, "التقويم", ccCount == 0 ? "" : ccCount + " علامة");
         if (ccByPeriod.isEmpty()) {
             emptySmall(col, refreshing ? "جاري الجلب" : "لا توجد علامات منشورة");
         } else {
@@ -2276,8 +2302,10 @@ public class MainActivity extends Activity {
                 for (int i = 0; i < group.size(); i++) {
                     JSONObject g = group.get(i);
                     String name = arName(
-                            Store.pick(g, "rattachementMcMcLibelleAr"),
-                            Store.pick(g, "rattachementMcMcLibelleFr"), frAr);
+                            Store.pick(g, "rattachementMcMcLibelleAr", "mcLibelleAr",
+                                    "matiereLibelleAr", "libelleAr"),
+                            Store.pick(g, "rattachementMcMcLibelleFr", "mcLibelleFr",
+                                    "libelleFr"), frAr);
                     TextView badgeView = g.optBoolean("absent")
                             ? badge("غائب", Ui.RED_BG, Ui.RED)
                             : gradeBadge(Store.num(g, "note"));
@@ -2291,29 +2319,6 @@ public class MainActivity extends Activity {
         }
 
         }
-        // ---- نسب المقاييس مع المعامل ظاهر ----
-        if (gradesTab == 2) {
-        section(col, "نسب المقاييس", "");
-        List<String[]> subjects = subjectRows();
-        if (subjects.isEmpty()) {
-            emptySmall(col, refreshing ? "جاري الجلب" : "لا توجد مواد منشورة");
-        } else {
-            double sum = 0;
-            boolean allCoef = true;
-            for (int i = 0; i < subjects.size(); i++) {
-                String[] r = subjects.get(i);
-                if (r[3].isEmpty()) allCoef = false;
-                sum += numVal(r[3]);
-                itemCard(col, Icons.PERCENT, r[0], pctLine(r),
-                        r[3].isEmpty() ? null : chip("معامل " + r[3], false));
-            }
-            if (allCoef && sum > 0)
-                itemCard(col, Icons.CALC, "مجموع المعاملات", "",
-                        chip(sum == Math.floor(sum) ? String.valueOf((long) sum)
-                                : String.format(Locale.US, "%.2f", sum), true));
-        }
-        }
-
         LinearLayout calc = whiteCard();
         LinearLayout.LayoutParams calcP = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
