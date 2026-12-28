@@ -1,9 +1,9 @@
 {
-  "versionCode": 35,
-  "versionName": "0.9.14",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.14-8296a448.apk",
+  "versionCode": 36,
+  "versionName": "0.9.15",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.15-c56156e7.apk",
   "size": 2487153,
-  "sha256": "8296a4483389c25d823c0f11b1770b916bb0e0230cb3ac17cdd46bee6c42eee6",
+  "sha256": "c56156e7bffb1bbbd3290f7579aa1bb4b6bc537d7196bd373ea0ce1ef7c50bcd",
   "mandatory": false,
-  "notes": "إصلاح شفافية صورة الطالب في البطاقة"
+  "notes": "ترتيب الرئيسية: وصول سريع قبل حصص اليوم"
 }

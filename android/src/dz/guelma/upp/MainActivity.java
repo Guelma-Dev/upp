@@ -1512,6 +1512,23 @@ public class MainActivity extends Activity {
                     v -> subScreen("الخدمات", servicesBody()), Icons.BUILDING));
         }
 
+        sectionIcon(col, Icons.GRID, "وصول سريع", "");
+        quickStrip(col,
+                new int[]{Icons.GRID, Icons.LAYERS, Icons.CALC, Icons.BOOK,
+                        Icons.FOOD, Icons.BUS, Icons.CALENDAR, Icons.BUILDING},
+                new String[]{"الخدمات", "المواد", "الحاسبة", "المكتبة",
+                        "الوجبات", "النقل", "الامتحانات", "جامعتي"},
+                new View.OnClickListener[]{
+                        v -> subScreen("الخدمات", servicesBody()),
+                        v -> subScreen("المواد والمعاملات", subjectsBody()),
+                        v -> subScreen("حاسبة المعدل", calculatorBody()),
+                        v -> select(3),
+                        v -> subScreen("الوجبات", mealsBody()),
+                        v -> subScreen("النقل الحي", transportBody()),
+                        v -> subScreen("الامتحانات",
+                                genericBody("examplan", "لا رزنامة امتحانات منشورة")),
+                        v -> subScreen("جامعتي، قالمة", campusBody())});
+
         if (exam != null && !examInHero) {
             sectionIcon(col, Icons.CALENDAR, "الامتحان القادم", "");
             LinearLayout list = whiteCard();
@@ -1560,49 +1577,6 @@ public class MainActivity extends Activity {
             col.addView(list);
         }
 
-        // ---- وجباتي بصفوف الوجبات: شمس/شوكة/قمر وشارة محجوزة
-        sectionIcon(col, Icons.FOOD, "وجباتي", Meals.reservations(this).length() > 0
-                ? Meals.reservations(this).length() + " حجز" : "");
-        List<JSONObject> upcoming = upcomingMeals();
-        LinearLayout mealList = whiteCard();
-        mealList.setPadding(Ui.dp(this, 18), Ui.dp(this, 5), Ui.dp(this, 18), Ui.dp(this, 5));
-        if (upcoming.isEmpty()) {
-            homeRow(mealList, Icons.FOOD, "احجز وجبة", "من غد فصاعدًا", "", false,
-                    false, true)
-                    .setOnClickListener(v -> subScreen("الوجبات", mealsBody()));
-        } else {
-            for (int i = 0; i < upcoming.size(); i++) {
-                JSONObject o = upcoming.get(i);
-                int meal = Meals.reservationMealId(o);
-                String title = meal > 0 ? Meals.mealName(meal) : "وجبة";
-                String day = o.optString("date_reserve").startsWith(Meals.datePlus(0))
-                        ? "اليوم" : "غدًا";
-                String depot = Store.pick(o, "depot_fr");
-                int icon = meal == 1 ? Icons.SUN : meal == 3 ? Icons.MOON : Icons.FORK;
-                homeRow(mealList, icon, title,
-                        depot.isEmpty() ? day : day + " · " + depot,
-                        "محجوزة", false, false, i == upcoming.size() - 1)
-                        .setOnClickListener(v -> subScreen("الوجبات", mealsBody()));
-            }
-        }
-        col.addView(mealList);
-
-        sectionIcon(col, Icons.GRID, "وصول سريع", "");
-        quickStrip(col,
-                new int[]{Icons.GRID, Icons.LAYERS, Icons.CALC, Icons.BOOK,
-                        Icons.FOOD, Icons.BUS, Icons.CALENDAR, Icons.BUILDING},
-                new String[]{"الخدمات", "المواد", "الحاسبة", "المكتبة",
-                        "الوجبات", "النقل", "الامتحانات", "جامعتي"},
-                new View.OnClickListener[]{
-                        v -> subScreen("الخدمات", servicesBody()),
-                        v -> subScreen("المواد والمعاملات", subjectsBody()),
-                        v -> subScreen("حاسبة المعدل", calculatorBody()),
-                        v -> select(3),
-                        v -> subScreen("الوجبات", mealsBody()),
-                        v -> subScreen("النقل الحي", transportBody()),
-                        v -> subScreen("الامتحانات",
-                                genericBody("examplan", "لا رزنامة امتحانات منشورة")),
-                        v -> subScreen("جامعتي، قالمة", campusBody())});
         return scroll;
     }
 
