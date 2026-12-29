@@ -133,6 +133,15 @@ public final class Campus {
      * «تذكرني» بروغرس برقم محول (2025←2525) وكلمة السر نفسها —
      * حساب واحد عند محمد، والربط التلقائي هو الأصل.
      */
+    /** مسجل PMS فعلا: جلسة محفوظة أو بياناته موجودة، وبلا خروج صريح. */
+    public static boolean pmsLinked(Context c) {
+        if (pmsLoggedOut(c)) return false;
+        String sid = Store.cached(c, "pmsStudentId");
+        if (sid != null && sid.trim().matches("\\d+")) return true;
+        return pmsHas(c, "get_dashboard_data") || pmsHas(c, "api_student_profile")
+                || pmsHas(c, "get_student_modules") || pmsHas(c, "get_group_schedule");
+    }
+
     public static boolean pmsLoggedOut(Context c) {
         return "1".equals(Store.cached(c, "pmsLoggedOut"));
     }

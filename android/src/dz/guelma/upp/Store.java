@@ -49,7 +49,9 @@ public final class Store {
     }
 
     public static void put(Context c, String name, String body) {
-        if (body == null || body.isEmpty()) return;
+        // قيمة فارغة = حذف صريح. كانت ترجع صامتة فبقي علم
+        // pmsLoggedOut بعد ربط ناجح وعاد نموذج الدخول (عطل 2026-12-29).
+        if (body == null || body.isEmpty()) { remove(c, name); return; }
         String enc = Crypto.encrypt(ALIAS, body);
         if (enc == null) return; // لا نخزن نصا صريحا بديلا
         prefs(c).edit().putString(key(c, name), enc)

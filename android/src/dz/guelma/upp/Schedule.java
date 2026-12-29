@@ -17,7 +17,7 @@ import java.util.List;
 public final class Schedule {
     public static final class Seance {
         public int dayIdx;          // 0=الأحد .. 6=السبت، -1 مجهول
-        public String day = "", time = "", end = "", module = "", salle = "", type = "", prof = "";
+        public String day = "", time = "", end = "", module = "", salle = "", type = "", prof = "", id = "";
     }
 
     private static final String[] DAY_NAMES = {
@@ -161,5 +161,101 @@ public final class Schedule {
             if (v >= 0 && v <= 6) return v;
         } catch (Exception ignored) { }
         return -1;
+    }
+
+    // ===== رزنامة يدوية لغير مسجلي PMS (طلب محمد 2026-12-29) =====
+    // تخزين منفصل عن كاش البيانات: تسجيل الخروج يمسح الكاش ولا يمسها،
+    // ومفتاحها هاش uuid الحساب فترجع لنفس الحساب وحده بعد الرجوع،
+    // والقيمة مشفرة AES-GCM كيما باقي التخزين.
+    private static final String MANUAL_PREFS = "upp_manual_schedule";
+    private static final String MANUAL_ALIAS = "upp_cache_key";
+
+    private static String manualKey(Context c) {
+        String uuid = Session.uuid(c);
+        return uuid.isEmpty() ? "" : "m_" + Crypto.sha256Hex(uuid);
+    }
+
+    public static List<Seance> manualAll(Context c) {
+        List<Seance> out = new ArrayList<>();
+        String key = manualKey(c);
+        if (key.isEmpty()) return out;
+        String enc = c.getSharedPreferences(MANUAL_PREFS, Context.MODE_PRIVATE)
+                .getString(key, null);
+        String body = enc == null ? null : Crypto.decrypt(MANUAL_ALIAS, enc);
+        JSONArray rows = Store.arr(body);
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject o = rows.optJSONObject(i);
+            if (o == null) continue;
+            Seance se = new Seance();
+            se.id = o.optString("id");
+            se.dayIdx = o.optInt("day", -1);
+            se.day = dayName(se.dayIdx);
+            se.time = o.optString("time");
+            se.end = o.optString("end");
+            se.module = o.optString("module");
+            se.salle = o.optString("salle");
+            se.type = o.optString("type");
+            if (!se.module.isEmpty() && se.dayIdx >= 0) out.add(se);
+        }
+        out.sort(Comparator.comparingInt((Seance x) -> x.dayIdx)
+                .thenComparing(x -> x.time));
+        return out;
+    }
+
+    public static boolean manualSave(Context c, List<Seance> list) {
+        String key = manualKey(c);
+        if (key.isEmpty()) return false;
+        JSONArray rows = new JSONArray();
+        try {
+            for (Seance se : list) {
+                JSONObject o = new JSONObject();
+                o.put("id", se.id.isEmpty()
+                        ? String.valueOf(System.nanoTime()) : se.id);
+                o.put("day", se.dayIdx);
+                o.put("time", se.time);
+                o.put("end", se.end);
+                o.put("module", se.module);
+                o.put("salle", se.salle);
+                o.put("type", se.type);
+                rows.put(o);
+            }
+        } catch (Exception e) { return false; }
+        String enc = Crypto.encrypt(MANUAL_ALIAS, rows.toString());
+        if (enc == null) return false;
+        c.getSharedPreferences(MANUAL_PREFS, Context.MODE_PRIVATE).edit()
+                .putString(key, enc).apply();
+        return true;
+    }
+
+    // ===== المصدر الموحد: مسجل PMS من PMS، وغيره من رزنامته اليدوية =====
+    public static boolean fromPms(Context c) { return Campus.pmsLinked(c); }
+
+    public static List<Seance> effective(Context c) {
+        return fromPms(c) ? Campus.pmsSchedule(c, 0) : manualAll(c);
+    }
+
+    public static List<Seance> effectiveToday(Context c) {
+        int today = Calendar.getInstance().get(Calendar.DAY_OF_WEEK) - 1;
+        List<Seance> out = new ArrayList<>();
+        for (Seance se : effective(c)) if (se.dayIdx == today) out.add(se);
+        return out;
+    }
+
+    public static Seance effectiveNext(Context c) {
+        Calendar now = Calendar.getInstance();
+        int today = now.get(Calendar.DAY_OF_WEEK) - 1;
+        String hm = String.format(java.util.Locale.ROOT, "%02d:%02d",
+                now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE));
+        Seance best = null;
+        int bestKey = Integer.MAX_VALUE;
+        for (Seance se : effective(c)) {
+            if (se.dayIdx < 0) continue;
+            int ahead = (se.dayIdx - today + 7) % 7;
+            if (ahead == 0 && !se.time.isEmpty() && se.time.compareTo(hm) < 0)
+                ahead = 7;
+            int key = ahead * 10000 + minutes(se.time);
+            if (key < bestKey) { bestKey = key; best = se; }
+        }
+        return best;
     }
 }

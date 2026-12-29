@@ -293,7 +293,11 @@ public class MainActivity extends Activity {
     }
 
     private void subScreen(String title, View body) {
-        if (currentView != null) backStack.push(currentView);
+        showSub(title, body, true);
+    }
+
+    private void showSub(String title, View body, boolean push) {
+        if (push && currentView != null) backStack.push(currentView);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(Ui.dp(this, 18), statusInset + Ui.dp(this, 16), Ui.dp(this, 18), Ui.dp(this, 8));
@@ -1449,12 +1453,14 @@ public class MainActivity extends Activity {
         View annStrip = announcementStrip();
         if (annStrip != null) col.addView(annStrip);
 
-        List<Schedule.Seance> today = Campus.pmsToday(this);
-        boolean hasSchedule = !Campus.pmsSchedule(this, 0).isEmpty();
+        List<Schedule.Seance> today = Schedule.effectiveToday(this);
+        boolean hasSchedule = !Schedule.effective(this).isEmpty();
+        boolean schedPms = Schedule.fromPms(this);
 
         // ---- الشريط الأسود كيما Ext.stateStrip تحت بطاقة التحية مباشرة
         TextView strip = Ui.text(this,
-                !hasSchedule ? (refreshing ? "جاري جلب الرزنامة" : "لا توجد رزنامة منشورة")
+                !hasSchedule ? (schedPms && refreshing ? "جاري جلب الرزنامة"
+                        : schedPms ? "لا توجد رزنامة منشورة" : "رزنامتك فارغة")
                         : today.isEmpty() ? "لا حصص اليوم"
                         : today.size() == 1 ? "حصة واحدة اليوم" : today.size() + " حصص اليوم",
                 13.5f, Ui.bold(this), Color.WHITE);
@@ -1468,7 +1474,7 @@ public class MainActivity extends Activity {
         col.addView(strip, stripP);
 
         // ---- البطاقة السوداء: الحصة القادمة، وإلا الامتحان القادم، وإلا يومك الجامعي
-        Schedule.Seance next = Campus.pmsNext(this);
+        Schedule.Seance next = Schedule.effectiveNext(this);
         JSONObject exam = nextExam();
         boolean examInHero = false;
         if (next != null) {
@@ -1527,12 +1533,13 @@ public class MainActivity extends Activity {
 
         sectionIcon(col, Icons.GRID, "وصول سريع", "");
         quickStrip(col,
-                new int[]{Icons.GRID, Icons.LAYERS, Icons.CALC, Icons.BOOK,
-                        Icons.FOOD, Icons.BUS, Icons.CALENDAR, Icons.BUILDING},
-                new String[]{"الخدمات", "المواد", "الحاسبة", "المكتبة",
+                new int[]{Icons.GRID, Icons.CALENDAR, Icons.LAYERS, Icons.CALC,
+                        Icons.BOOK, Icons.FOOD, Icons.BUS, Icons.FILE, Icons.BUILDING},
+                new String[]{"الخدمات", "الرزنامة", "المواد", "الحاسبة", "المكتبة",
                         "الوجبات", "النقل", "الامتحانات", "PMS"},
                 new View.OnClickListener[]{
                         v -> subScreen("الخدمات", servicesBody()),
+                        v -> subScreen("الرزنامة", scheduleBody()),
                         v -> subScreen("المواد والمعاملات", subjectsBody()),
                         v -> subScreen("حاسبة المعدل", calculatorBody()),
                         v -> select(3),
@@ -1564,7 +1571,9 @@ public class MainActivity extends Activity {
         sectionIcon(col, Icons.CALENDAR, "حصص اليوم",
                 hasSchedule && !today.isEmpty() ? today.size() + " حصص" : "");
         if (!hasSchedule) {
-            emptySmall(col, refreshing ? "جاري الجلب" : "لا توجد رزنامة منشورة");
+            emptySmall(col, schedPms
+                    ? (refreshing ? "جاري الجلب" : "لا توجد رزنامة منشورة")
+                    : "أضف حصصك من الرزنامة");
         } else if (today.isEmpty()) {
             emptySmall(col, "لا حصص اليوم");
         } else {
@@ -1593,33 +1602,305 @@ public class MainActivity extends Activity {
         return scroll;
     }
 
+    /** لون نوع الحصة: محاضرة أسود، أعمال موجهة بني، تطبيقية أخضر. */
+    private int seanceColor(String type) {
+        if (type != null && type.contains("موجهة")) return Color.rgb(146, 96, 44);
+        if (type != null && type.contains("تطبيقي")) return Color.rgb(46, 110, 74);
+        return Ui.INK;
+    }
+
+    private TextView typeChip(String type) {
+        String t = type == null || type.isEmpty() ? "محاضرة" : type;
+        TextView ch = Ui.text(this, t, 11.5f, Ui.bold(this), Color.WHITE);
+        ch.setBackground(Ui.card(seanceColor(t), 0, 999, this));
+        ch.setPadding(Ui.dp(this, 10), Ui.dp(this, 3), Ui.dp(this, 10), Ui.dp(this, 3));
+        ch.setGravity(Gravity.CENTER);
+        return ch;
+    }
+
+    /**
+     * الرزنامة: مسجل PMS تتملى تلقائيا من PMS، وغيره يملاها يدويا
+     * وتنحفظ في هاتفه حتى بعد تسجيل الخروج والرجوع لنفس الحساب.
+     */
     private View scheduleBody() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        List<Schedule.Seance> all = Campus.pmsSchedule(this, 0);
+        boolean pms = Schedule.fromPms(this);
+        List<Schedule.Seance> all = Schedule.effective(this);
+        if (!pms) {
+            TextView add = Ui.text(this, "إضافة حصة", 14.5f, Ui.bold(this), Color.WHITE);
+            add.setGravity(Gravity.CENTER);
+            add.setBackground(Ui.card(Ui.INK, 0, 999, this));
+            add.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
+            Ui.press(add);
+            add.setOnClickListener(v -> subScreen("إضافة حصة", seanceEditor(null)));
+            LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            ap.bottomMargin = Ui.dp(this, 6);
+            col.addView(add, ap);
+        }
         if (all.isEmpty()) {
-            emptySmall(col, refreshing ? "جاري الجلب" : "لا توجد رزنامة منشورة");
+            emptySmall(col, pms
+                    ? (refreshing ? "جاري الجلب" : "لا توجد رزنامة منشورة")
+                    : "رزنامتك فارغة");
             return col;
         }
         int lastDay = -2;
         LinearLayout list = null;
         for (int i = 0; i < all.size(); i++) {
-            Schedule.Seance s = all.get(i);
-            if (s.dayIdx != lastDay) {
-                lastDay = s.dayIdx;
-                section(col, s.dayIdx >= 0 ? Schedule.dayName(s.dayIdx) : "أيام", "");
+            Schedule.Seance se = all.get(i);
+            if (se.dayIdx != lastDay) {
+                lastDay = se.dayIdx;
+                section(col, se.dayIdx >= 0 ? Schedule.dayName(se.dayIdx) : "أيام", "");
                 list = whiteCard();
                 col.addView(list);
             }
-            StringBuilder meta = new StringBuilder(s.time);
-            if (!s.end.isEmpty()) meta.append(" – ").append(s.end);
-            if (!s.prof.isEmpty()) meta.append(" · ").append(s.prof);
-            if (!s.salle.isEmpty()) meta.append(" · ").append(s.salle);
-            boolean last = i == all.size() - 1 || all.get(i + 1).dayIdx != s.dayIdx;
-            addRow(list, Icons.CLOCK, s.module.isEmpty() ? "حصة" : s.module,
-                    meta.toString(), s.type, last);
+            boolean last = i == all.size() - 1 || all.get(i + 1).dayIdx != se.dayIdx;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 10));
+            View bar = new View(this);
+            bar.setBackground(Ui.card(seanceColor(se.type), 0, 999, this));
+            LinearLayout.LayoutParams barP = new LinearLayout.LayoutParams(
+                    Ui.dp(this, 5), Ui.dp(this, 38));
+            barP.setMarginEnd(Ui.dp(this, 12));
+            row.addView(bar, barP);
+            LinearLayout tx = new LinearLayout(this);
+            tx.setOrientation(LinearLayout.VERTICAL);
+            tx.addView(Ui.text(this, se.module.isEmpty() ? "حصة" : se.module,
+                    14.5f, Ui.bold(this), Ui.INK));
+            StringBuilder meta = new StringBuilder(se.time);
+            if (!se.end.isEmpty()) meta.append(" – ").append(se.end);
+            if (!se.salle.isEmpty()) meta.append(" · ").append(se.salle);
+            if (!se.prof.isEmpty()) meta.append(" · ").append(se.prof);
+            TextView mv = Ui.text(this, meta.toString(), 12, Ui.med(this), Ui.MUTED);
+            LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            mp.topMargin = Ui.dp(this, 2);
+            tx.addView(mv, mp);
+            row.addView(tx, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            row.addView(typeChip(se.type));
+            if (!pms) {
+                TextView edit = Ui.text(this, "تعديل", 12.5f, Ui.bold(this), Ui.INK);
+                edit.setPadding(Ui.dp(this, 10), Ui.dp(this, 6),
+                        Ui.dp(this, 4), Ui.dp(this, 6));
+                Ui.press(edit);
+                final Schedule.Seance target = se;
+                edit.setOnClickListener(v ->
+                        subScreen("تعديل الحصة", seanceEditor(target)));
+                row.addView(edit);
+            }
+            list.addView(row);
+            if (!last) divider(list);
         }
         return col;
+    }
+
+    /** إضافة/تعديل حصة يدوية: مادة، يوم، توقيت، نوع بلونه، قاعة اختيارية. */
+    private View seanceEditor(Schedule.Seance existing) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        final int[] day = {existing != null && existing.dayIdx >= 0
+                ? existing.dayIdx : 0};
+        final String[] type = {existing != null && !existing.type.isEmpty()
+                ? existing.type : "محاضرة"};
+        final String[] start = {existing != null && !existing.time.isEmpty()
+                ? existing.time : "08:00"};
+        final String[] end = {existing != null && !existing.end.isEmpty()
+                ? existing.end : "09:30"};
+
+        section(col, "اسم المادة", "");
+        LinearLayout nameCard = whiteCard();
+        EditText name = new EditText(this);
+        name.setHint("اسم المادة");
+        name.setTypeface(Ui.med(this));
+        name.setTextSize(15);
+        name.setBackground(null);
+        name.setSingleLine(true);
+        if (existing != null) name.setText(existing.module);
+        nameCard.addView(name, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 52)));
+        col.addView(nameCard);
+
+        section(col, "اليوم", "");
+        LinearLayout daysRow = new LinearLayout(this);
+        daysRow.setOrientation(LinearLayout.HORIZONTAL);
+        TextView[] dayBtns = new TextView[7];
+        Runnable paintDays = () -> {
+            for (int i = 0; i < 7; i++) {
+                boolean on = i == day[0];
+                dayBtns[i].setBackground(Ui.card(on ? Ui.INK : Color.WHITE,
+                        on ? 0 : Ui.LINE, 14, this));
+                dayBtns[i].setTextColor(on ? Color.WHITE : Ui.INK);
+            }
+        };
+        String[] shortDays = {"الأحد", "الاثنين", "الثلاثاء", "الأربعاء",
+                "الخميس", "الجمعة", "السبت"};
+        for (int i = 0; i < 7; i++) {
+            final int idx = i;
+            TextView b = Ui.text(this, shortDays[i], 11, Ui.bold(this), Ui.INK);
+            b.setGravity(Gravity.CENTER);
+            b.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 10));
+            Ui.press(b);
+            b.setOnClickListener(v -> { day[0] = idx; paintDays.run(); });
+            dayBtns[i] = b;
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) bp.setMarginStart(Ui.dp(this, 5));
+            daysRow.addView(b, bp);
+        }
+        paintDays.run();
+        col.addView(daysRow);
+
+        section(col, "التوقيت", "");
+        LinearLayout times = new LinearLayout(this);
+        times.setOrientation(LinearLayout.HORIZONTAL);
+        TextView startBtn = Ui.text(this, "البداية " + start[0], 14,
+                Ui.bold(this), Ui.INK);
+        TextView endBtn = Ui.text(this, "النهاية " + end[0], 14,
+                Ui.bold(this), Ui.INK);
+        for (TextView b : new TextView[]{startBtn, endBtn}) {
+            b.setGravity(Gravity.CENTER);
+            b.setBackground(Ui.card(Color.WHITE, Ui.LINE, 16, this));
+            b.setPadding(0, Ui.dp(this, 13), 0, Ui.dp(this, 13));
+            Ui.press(b);
+        }
+        startBtn.setOnClickListener(v -> pickTime(start, startBtn, "البداية "));
+        endBtn.setOnClickListener(v -> pickTime(end, endBtn, "النهاية "));
+        times.addView(startBtn, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        ep.setMarginStart(Ui.dp(this, 10));
+        times.addView(endBtn, ep);
+        col.addView(times);
+
+        section(col, "النوع", "");
+        LinearLayout types = new LinearLayout(this);
+        types.setOrientation(LinearLayout.HORIZONTAL);
+        String[] typeNames = {"محاضرة", "أعمال موجهة"};
+        TextView[] typeBtns = new TextView[2];
+        Runnable paintTypes = () -> {
+            for (int i = 0; i < 2; i++) {
+                boolean on = typeNames[i].equals(type[0]);
+                typeBtns[i].setBackground(Ui.card(
+                        on ? seanceColor(typeNames[i]) : Color.WHITE,
+                        on ? 0 : Ui.LINE, 16, this));
+                typeBtns[i].setTextColor(on ? Color.WHITE : Ui.INK);
+            }
+        };
+        for (int i = 0; i < 2; i++) {
+            final int idx = i;
+            TextView b = Ui.text(this, typeNames[i], 14, Ui.bold(this), Ui.INK);
+            b.setGravity(Gravity.CENTER);
+            b.setPadding(0, Ui.dp(this, 13), 0, Ui.dp(this, 13));
+            Ui.press(b);
+            b.setOnClickListener(v -> { type[0] = typeNames[idx]; paintTypes.run(); });
+            typeBtns[i] = b;
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) bp.setMarginStart(Ui.dp(this, 10));
+            types.addView(b, bp);
+        }
+        paintTypes.run();
+        col.addView(types);
+
+        section(col, "القاعة", "اختياري");
+        LinearLayout salleCard = whiteCard();
+        EditText salle = new EditText(this);
+        salle.setHint("القاعة");
+        salle.setTypeface(Ui.med(this));
+        salle.setTextSize(15);
+        salle.setBackground(null);
+        salle.setSingleLine(true);
+        if (existing != null) salle.setText(existing.salle);
+        salleCard.addView(salle, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 52)));
+        col.addView(salleCard);
+
+        TextView save = Ui.text(this, "حفظ", 15, Ui.bold(this), Color.WHITE);
+        save.setGravity(Gravity.CENTER);
+        save.setBackground(Ui.card(Ui.INK, 0, 999, this));
+        save.setPadding(0, Ui.dp(this, 13), 0, Ui.dp(this, 13));
+        Ui.press(save);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        sp.topMargin = Ui.dp(this, 22);
+        col.addView(save, sp);
+        save.setOnClickListener(v -> {
+            String module = name.getText().toString().trim();
+            if (module.isEmpty()) {
+                Toast.makeText(this, "أدخل اسم المادة", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (end[0].compareTo(start[0]) <= 0) {
+                Toast.makeText(this, "وقت النهاية بعد وقت البداية",
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
+            List<Schedule.Seance> list = Schedule.manualAll(this);
+            Schedule.Seance se = null;
+            if (existing != null)
+                for (Schedule.Seance x : list)
+                    if (x.id.equals(existing.id)) se = x;
+            if (se == null) { se = new Schedule.Seance(); list.add(se); }
+            se.dayIdx = day[0];
+            se.day = Schedule.dayName(day[0]);
+            se.time = start[0];
+            se.end = end[0];
+            se.module = module;
+            se.salle = salle.getText().toString().trim();
+            se.type = type[0];
+            if (Schedule.manualSave(this, list)) {
+                Toast.makeText(this, "حفظت الحصة", Toast.LENGTH_SHORT).show();
+                replaceTop("الرزنامة", scheduleBody());
+            } else {
+                Toast.makeText(this, "تعذر الحفظ", Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        if (existing != null) {
+            TextView del = Ui.text(this, "حذف الحصة", 14, Ui.bold(this), Ui.RED);
+            del.setGravity(Gravity.CENTER);
+            del.setPadding(0, Ui.dp(this, 13), 0, Ui.dp(this, 13));
+            Ui.press(del);
+            LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            dp.topMargin = Ui.dp(this, 10);
+            col.addView(del, dp);
+            del.setOnClickListener(v -> {
+                List<Schedule.Seance> list = Schedule.manualAll(this);
+                list.removeIf(x -> x.id.equals(existing.id));
+                if (Schedule.manualSave(this, list)) {
+                    Toast.makeText(this, "حذفت الحصة", Toast.LENGTH_SHORT).show();
+                    replaceTop("الرزنامة", scheduleBody());
+                }
+            });
+        }
+        return col;
+    }
+
+    private void pickTime(String[] slot, TextView btn, String prefix) {
+        String[] p = slot[0].split(":");
+        int h = 8, m = 0;
+        try { h = Integer.parseInt(p[0]); m = Integer.parseInt(p[1]); }
+        catch (Exception ignored) { }
+        new android.app.TimePickerDialog(this, (view, hour, minute) -> {
+            slot[0] = String.format(Locale.ROOT, "%02d:%02d", hour, minute);
+            btn.setText(prefix + slot[0]);
+        }, h, m, true).show();
+    }
+
+    /** من المحرر لرزنامة محدثة: الشاشة السابقة القديمة تخرج من المكدس. */
+    private void replaceTop(String title, View body) {
+        if (!backStack.isEmpty()) backStack.pop();
+        showSub(title, body, false);
     }
 
     private View servicesBody() {
@@ -4337,14 +4618,24 @@ public class MainActivity extends Activity {
         JSONObject prof = Campus.pmsObj(this, "api_student_profile");
         JSONObject profData = prof.optJSONObject("data");
         if (profData != null) prof = profData;
-        if (Campus.pmsLoggedOut(this)) {
-            campusLinkForm(col);
+        if (!Campus.pmsLinked(this)) {
+            col.addView(pmsLoginBody());
             return col;
         }
-        boolean linked = Campus.pmsHas(this, "get_dashboard_data")
-                || Campus.pmsHas(this, "api_student_profile")
-                || Campus.pmsHas(this, "get_student_modules");
-        if (!linked && !refreshing) campusLinkForm(col);
+        boolean linked = true;
+        String pmsErr = Campus.pmsError(this);
+        if (!pmsErr.isEmpty()) {
+            TextView errBar = Ui.text(this, pmsErr, 13, Ui.bold(this), Ui.RED);
+            errBar.setGravity(Gravity.CENTER);
+            errBar.setBackground(Ui.card(Ui.RED_BG, 0, 16, this));
+            errBar.setPadding(Ui.dp(this, 14), Ui.dp(this, 10),
+                    Ui.dp(this, 14), Ui.dp(this, 10));
+            LinearLayout.LayoutParams ebp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            ebp.bottomMargin = Ui.dp(this, 12);
+            col.addView(errBar, ebp);
+        }
 
         // بطاقة التخصص السوداء
         String filiere = Store.pick(dash, "specialtyNameAr", "specialtyNameFr");
@@ -4486,37 +4777,91 @@ public class MainActivity extends Activity {
         return col;
     }
 
-    /** ربط جامعتي: سبب الفشل الحقيقي + حقل كلمة سرها (قد تختلف عن بروغرس). */
-    private void campusLinkForm(LinearLayout col) {
-        LinearLayout card = whiteCard();
-        card.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 14));
-        String err = Campus.pmsError(this);
-        TextView t = Ui.text(this,
-                err.isEmpty() ? "اربط PMS: نفس حساب بروغرس، والرقم يتحول تلقائيا" : err,
-                13.5f, Ui.bold(this), Ui.MUTED);
-        t.setGravity(Gravity.CENTER);
-        card.addView(t);
+    /**
+     * واجهة دخول PMS كيما اللوكال المعتمد 2026-12-29 وكيما دخول
+     * بوابة الطالب: موجة سوداء وبيج، شعار، PMS، أهلا بعودتك،
+     * حقول منحنية بلا placeholders، عين صغيرة، وملاحظة قالمة أسفل.
+     * الزر يبين حالة الربط والخطأ يظهر أحمر، بلا صمت.
+     */
+    private View pmsLoginBody() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        // تخرج من حشو الشاشة الفرعية لتمتد الموجة على العرض كاملا
+        LinearLayout.LayoutParams rootP = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        rootP.setMarginStart(-Ui.dp(this, 18));
+        rootP.setMarginEnd(-Ui.dp(this, 18));
+        rootP.topMargin = -Ui.dp(this, 6);
+        root.setLayoutParams(rootP);
+
+        FrameLayout waveBox = new FrameLayout(this);
+        WaveView wave = new WaveView(this);
+        waveBox.addView(wave, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        LogoView logo = new LogoView(this);
+        logo.setDarkTile(false);
+        logo.setElevation(Ui.dp(this, 8));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                Ui.dp(this, 64), Ui.dp(this, 64));
+        lp.gravity = Gravity.TOP | Gravity.START;
+        lp.topMargin = Ui.dp(this, 18);
+        lp.setMarginStart(Ui.dp(this, 28));
+        waveBox.addView(logo, lp);
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        TextView pmsTitle = Ui.text(this, "PMS", 30, Ui.black(this), Color.WHITE);
+        pmsTitle.setTextDirection(View.TEXT_DIRECTION_LTR);
+        titles.addView(pmsTitle);
+        TextView welcome = Ui.text(this, "أهلاً بعودتك", 13.5f, Ui.med(this),
+                Color.rgb(199, 194, 180));
+        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        wp.topMargin = Ui.dp(this, 4);
+        titles.addView(welcome, wp);
+        FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT);
+        tp.gravity = Gravity.TOP | Gravity.START;
+        tp.topMargin = Ui.dp(this, 94);
+        tp.setMarginStart(Ui.dp(this, 28));
+        tp.setMarginEnd(Ui.dp(this, 28));
+        waveBox.addView(titles, tp);
+        root.addView(waveBox, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 268)));
+        wave.start();
+
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(Ui.dp(this, 26), Ui.dp(this, 10),
+                Ui.dp(this, 26), Ui.dp(this, 18));
+        root.addView(form);
+
         String[] vault = Session.readVault(this);
-        EditText user = new EditText(this);
-        user.setHint("رقم التسجيل");
-        user.setInputType(InputType.TYPE_CLASS_NUMBER);
+        form.addView(loginLabel("رقم التسجيل"));
+        EditText user = loginInput(InputType.TYPE_CLASS_NUMBER);
         user.setId(View.generateViewId());
         user.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
-        user.setImeActionLabel("التالي", android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
-        user.setTypeface(Ui.med(this));
-        user.setTextSize(14);
+        user.setImeActionLabel("التالي",
+                android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
         if (vault != null) user.setText(Campus.pmsUsername(vault[0]));
-        LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        up.topMargin = Ui.dp(this, 12);
-        card.addView(user, up);
-        EditText pass = new EditText(this);
-        pass.setHint("كلمة سر PMS");
-        pass.setInputType(InputType.TYPE_CLASS_TEXT
+        form.addView(loginCard(user));
+
+        TextView passLabel = loginLabel("كلمة السر");
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        plp.topMargin = Ui.dp(this, 15);
+        passLabel.setLayoutParams(plp);
+        form.addView(passLabel);
+        EditText pass = loginInput(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         pass.setId(View.generateViewId());
         pass.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
-        pass.setImeActionLabel("دخول", android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        pass.setImeActionLabel("دخول",
+                android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         pass.setTransformationMethod(
                 android.text.method.PasswordTransformationMethod.getInstance());
         user.setNextFocusDownId(pass.getId());
@@ -4527,15 +4872,13 @@ public class MainActivity extends Activity {
             }
             return false;
         });
-        pass.setTypeface(Ui.med(this));
-        pass.setTextSize(14);
-        LinearLayout passRow = new LinearLayout(this);
-        passRow.setOrientation(LinearLayout.HORIZONTAL);
-        passRow.setGravity(Gravity.CENTER_VERTICAL);
-        passRow.addView(pass, new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout passCard = loginCard(pass);
         Icons eye = new Icons(this, Icons.EYE_OFF, Ui.MUTED, 1.6f);
         eye.setContentDescription("إظهار كلمة السر");
+        LinearLayout.LayoutParams eyeP = new LinearLayout.LayoutParams(
+                Ui.dp(this, 27), Ui.dp(this, 27));
+        eyeP.setMarginStart(Ui.dp(this, 2));
+        passCard.addView(eye, eyeP);
         Ui.press(eye);
         final boolean[] shown = {false};
         eye.setOnClickListener(v -> {
@@ -4548,37 +4891,54 @@ public class MainActivity extends Activity {
             eye.setKind(shown[0] ? Icons.EYE : Icons.EYE_OFF);
             eye.setContentDescription(shown[0] ? "إخفاء كلمة السر" : "إظهار كلمة السر");
         });
-        passRow.addView(eye, new LinearLayout.LayoutParams(Ui.dp(this, 27), Ui.dp(this, 27)));
-        card.addView(passRow, up);
-        TextView btn = Ui.text(this, "ربط PMS", 14.5f, Ui.bold(this), Color.WHITE);
+        form.addView(passCard);
+
+        TextView error = Ui.text(this, Campus.pmsError(this), 13.5f,
+                Ui.bold(this), Ui.RED);
+        error.setVisibility(error.getText().length() == 0
+                ? View.GONE : View.VISIBLE);
+        LinearLayout.LayoutParams errP = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        errP.topMargin = Ui.dp(this, 14);
+        form.addView(error, errP);
+
+        TextView btn = Ui.text(this, "ربط PMS", 15.5f, Ui.bold(this), Color.WHITE);
         btn.setGravity(Gravity.CENTER);
-        btn.setBackground(Ui.card(Ui.INK, 0, 999, this));
-        btn.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
+        btn.setBackground(Ui.card(Ui.INK, 0, 18, this));
+        btn.setElevation(Ui.dp(this, 6));
         Ui.press(btn);
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        bp.topMargin = Ui.dp(this, 12);
-        card.addView(btn, bp);
+                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 54));
+        bp.topMargin = Ui.dp(this, 20);
+        form.addView(btn, bp);
         btn.setOnClickListener(v -> {
             String u = user.getText().toString().trim();
             String pw = pass.getText().toString();
             if (u.isEmpty() || pw.isEmpty()) {
-                Toast.makeText(this, "أدخل رقم التسجيل وكلمة سر PMS",
-                        Toast.LENGTH_SHORT).show();
+                error.setText("أدخل رقم التسجيل وكلمة سر PMS");
+                error.setVisibility(View.VISIBLE);
                 return;
             }
-            btn.setText("جاري الربط");
+            btn.setText("جاري الربط…");
             btn.setEnabled(false);
+            btn.setAlpha(0.55f);
+            error.setVisibility(View.GONE);
             new Thread(() -> {
                 boolean ok = Campus.pmsLink(this, u, pw);
                 runOnUiThread(() -> {
                     if (isFinishing()) return;
-                    if (ok) subScreen("PMS", campusBody());
-                    else {
+                    if (ok && Campus.pmsLinked(this)) {
+                        Toast.makeText(this, "تم ربط PMS", Toast.LENGTH_SHORT).show();
+                        replaceTop("PMS", campusBody());
+                    } else {
                         btn.setText("ربط PMS");
                         btn.setEnabled(true);
+                        btn.setAlpha(1f);
                         String e = Campus.pmsError(this);
-                        t.setText(e.isEmpty() ? "رفض الدخول" : e);
+                        error.setText(e.isEmpty()
+                                ? "فشل الربط: تأكد من الرقم وكلمة السر" : e);
+                        error.setVisibility(View.VISIBLE);
                     }
                 });
             }).start();
@@ -4590,7 +4950,46 @@ public class MainActivity extends Activity {
             }
             return false;
         });
-        col.addView(card);
+
+        TextView note = Ui.text(this, "قسم PMS خاص بطلبة جامعة قالمة فقط",
+                12.5f, Ui.med(this), Ui.MUTED);
+        note.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        np.topMargin = Ui.dp(this, 18);
+        form.addView(note, np);
+        return root;
+    }
+
+    private TextView loginLabel(String s) {
+        TextView t = Ui.text(this, s, 13.5f, Ui.bold(this), Color.rgb(85, 82, 74));
+        t.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), Ui.dp(this, 7));
+        return t;
+    }
+
+    private EditText loginInput(int type) {
+        EditText e = new EditText(this);
+        e.setInputType(type);
+        e.setTypeface(Ui.med(this));
+        e.setTextSize(15.5f);
+        e.setTextColor(Ui.INK);
+        e.setBackground(null);
+        e.setSingleLine(true);
+        e.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        e.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        return e;
+    }
+
+    private LinearLayout loginCard(EditText input) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.HORIZONTAL);
+        c.setGravity(Gravity.CENTER_VERTICAL);
+        c.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), 0);
+        c.setBackground(Ui.card(Color.WHITE, Ui.LINE, 18, this));
+        c.setElevation(Ui.dp(this, 2));
+        c.addView(input, new LinearLayout.LayoutParams(0, Ui.dp(this, 56), 1f));
+        return c;
     }
 
     private void rssSection(LinearLayout col, String title, String cacheName) {
