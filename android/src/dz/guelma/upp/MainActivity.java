@@ -2768,7 +2768,8 @@ public class MainActivity extends Activity {
         LinearLayout[] h = new LinearLayout[1];
         ScrollView scroll = scrollCol(h);
         LinearLayout col = h[0];
-        col.setPadding(Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10));
+        // حشوة علوية بقدر شريط الحالة كيما باقي الشاشات: العنوان ما يتقصش ولا يتداخل معه
+        col.setPadding(Ui.dp(this, 8), statusInset + Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 18));
         col.addView(Ui.text(this, "بطاقة الطالب", 26, Ui.black(this), Ui.INK));
 
         // تبديل طالب / إقامة
@@ -2800,7 +2801,7 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         cp.leftMargin = Ui.dp(this, 18);
         cp.rightMargin = Ui.dp(this, 18);
-        cp.topMargin = Ui.dp(this, 6);
+        cp.topMargin = Ui.dp(this, 30);
         cp.bottomMargin = Ui.dp(this, 10);
         card.setLayoutParams(cp);
         col.addView(card);

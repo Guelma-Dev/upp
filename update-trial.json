@@ -1,9 +1,9 @@
 {
-  "versionCode": 43,
-  "versionName": "0.9.22",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.22-84b67e72.apk",
+  "versionCode": 44,
+  "versionName": "0.9.23",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.23-01336fe0.apk",
   "size": 2511729,
-  "sha256": "84b67e726a041ffa3b1f6be9a175d4066f409f4073bbbd02044b4a05c6bd0bb7",
+  "sha256": "01336fe0620444d437de7b2a18b6ce1635adacc8862717ded359b0a090a1ebe7",
   "mandatory": false,
-  "notes": "إصلاح ربط PMS وشكل واجهة دخوله"
+  "notes": "إصلاح عنوان بطاقة الطالب وتوسيط البطاقة"
 }
