@@ -589,6 +589,26 @@ return "تعذر الوصول إلى خادم PMS، حاول لاحقا";
         return out;
     }
 
+    /**
+     * بحث سكريبد كيما بوابة الطالب القديمة (app.js scRun): الاكتشاف عبر
+     * خادم البوابة القديم نفسه، بلا أي توكن في التطبيق. يرجع نتائج
+     * {id,title,snippet,type}، أو null إن تعذر البحث. ينادى في الخلفية.
+     */
+    public static JSONArray scribdSearch(String q) {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("q", q);
+            Net.Result r = Net.postJson(
+                    "https://university-portal-gv78.onrender.com/api/scribd/search",
+                    body);
+            if (r.code != 200) return null;
+            JSONArray results = r.json().optJSONArray("results");
+            return results == null ? new JSONArray() : results;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private static String dcValue(JSONObject md, String key) {
         if (md == null) return "";
         JSONArray a = md.optJSONArray(key);

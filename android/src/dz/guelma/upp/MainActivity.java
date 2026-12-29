@@ -2866,12 +2866,39 @@ public class MainActivity extends Activity {
         return scroll;
     }
 
+    private int libTab = 0;
+
     // ================= المكتبة =================
     private ScrollView library() {
         LinearLayout[] h = new LinearLayout[1];
         ScrollView scroll = scrollCol(h);
         LinearLayout col = h[0];
         col.addView(Ui.text(this, "المكتبة", 26, Ui.black(this), Ui.INK));
+
+        // تبويبان كيما بوابة الطالب القديمة: الدروس المفتوحة / سكريبد
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        tabs.setBackground(Ui.card(Ui.BEIGE, 0, 999, this));
+        tabs.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
+        if (libTab > 1) libTab = 0;
+        String[] tabNames = {"الدروس المفتوحة", "سكريبد"};
+        for (int t = 0; t < tabNames.length; t++) {
+            final int tab = t;
+            TextView tv = chip(tabNames[t], libTab == t);
+            tv.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8));
+            tv.setOnClickListener(v -> { libTab = tab; select(3); });
+            tabs.addView(tv, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        LinearLayout.LayoutParams tabsP = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        tabsP.topMargin = Ui.dp(this, 12);
+        col.addView(tabs, tabsP);
+        if (libTab == 1) {
+            scribdBody(col);
+            return scroll;
+        }
 
         LinearLayout search = new LinearLayout(this);
         search.setOrientation(LinearLayout.HORIZONTAL);
@@ -2989,6 +3016,127 @@ public class MainActivity extends Activity {
         return scroll;
     }
 
+
+    /** سكريبد كيما القديمة: حبات مقاييس، بحث، عرض بالمشغل الرسمي. */
+    private void scribdBody(LinearLayout col) {
+        LinearLayout search = new LinearLayout(this);
+        search.setOrientation(LinearLayout.HORIZONTAL);
+        search.setGravity(Gravity.CENTER_VERTICAL);
+        search.setBackground(Ui.card(Color.WHITE, Ui.LINE, 18, this));
+        search.setElevation(Ui.dp(this, 1.5f));
+        search.setPadding(Ui.dp(this, 16), Ui.dp(this, 4), Ui.dp(this, 16), Ui.dp(this, 4));
+        Icons searchIcon = new Icons(this, Icons.SEARCH, Ui.MUTED, 1.9f);
+        LinearLayout.LayoutParams sip = new LinearLayout.LayoutParams(
+                Ui.dp(this, 20), Ui.dp(this, 20));
+        sip.setMarginEnd(Ui.dp(this, 10));
+        search.addView(searchIcon, sip);
+        EditText input = new EditText(this);
+        input.setHint("بحث");
+        input.setHintTextColor(Ui.MUTED);
+        input.setTextColor(Ui.INK);
+        input.setTypeface(Ui.bold(this));
+        input.setTextSize(14.5f);
+        input.setBackground(null);
+        input.setSingleLine(true);
+        search.addView(input, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams sep = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 54));
+        sep.topMargin = Ui.dp(this, 14);
+        search.setLayoutParams(sep);
+        col.addView(search);
+
+        LinearLayout resultsBox = new LinearLayout(this);
+        resultsBox.setOrientation(LinearLayout.VERTICAL);
+
+        java.util.function.Consumer<String> run = q -> {
+            String query = q == null ? "" : q.trim();
+            if (query.length() < 2) return;
+            resultsBox.removeAllViews();
+            section(resultsBox, "النتائج", "");
+            LinearLayout wait = whiteCard();
+            addRow(wait, -1, "جاري البحث", "", "", true);
+            resultsBox.addView(wait);
+            new Thread(() -> {
+                JSONArray results = Campus.scribdSearch(query);
+                runOnUiThread(() -> {
+                    if (isFinishing()) return;
+                    resultsBox.removeAllViews();
+                    section(resultsBox, "النتائج", "");
+                    LinearLayout card = whiteCard();
+                    if (results == null) {
+                        addRow(card, -1, "تعذر إجراء البحث",
+                                "تحقق من اتصال الإنترنت ثم أعد المحاولة", "", true);
+                    } else if (results.length() == 0) {
+                        addRow(card, -1, "لا نتائج مطابقة",
+                                "جرّب كلمات فرنسية أبسط أو اختر مقياسا من الأعلى",
+                                "", true);
+                    } else {
+                        for (int i = 0; i < results.length(); i++) {
+                            JSONObject o = results.optJSONObject(i);
+                            if (o == null) continue;
+                            String snippet = o.optString("snippet");
+                            if (snippet.length() > 110)
+                                snippet = snippet.substring(0, 110) + "…";
+                            LinearLayout row = addRow(card, Icons.BOOK,
+                                    o.optString("title", "وثيقة"), snippet, "عرض",
+                                    i == results.length() - 1);
+                            final String id = o.optString("id");
+                            row.setOnClickListener(v -> {
+                                if (!id.isEmpty()) openUrl(
+                                        "https://www.scribd.com/embeds/" + id
+                                                + "/content");
+                            });
+                        }
+                    }
+                    resultsBox.addView(card);
+                });
+            }).start();
+        };
+        searchIcon.setOnClickListener(v -> run.accept(input.getText().toString()));
+        input.setOnEditorActionListener((v, actionId, event) -> {
+            run.accept(input.getText().toString());
+            return true;
+        });
+
+        // حبات المقاييس نفسها في القديمة (SC_CHIPS)
+        String[][] chips = {
+                {"محاسبة التسيير", "comptabilité de gestion cours"},
+                {"إحصاء", "statistiques probabilités cours exercices"},
+                {"اقتصاد كلي", "macroéconomie cours"},
+                {"رياضيات مالية", "mathématiques financières cours exercices"},
+                {"مالية عمومية", "finances publiques cours"},
+                {"اقتصاد نقدي", "économie monétaire cours"},
+                {"منهجية", "méthodologie de recherche mémoire"},
+                {"ذكاء اصطناعي", "intelligence artificielle cours"},
+                {"تسيير", "gestion management cours"},
+        };
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout chipRow = new LinearLayout(this);
+        chipRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (String[] c : chips) {
+            TextView tv = chip(c[0], false);
+            tv.setPadding(Ui.dp(this, 14), Ui.dp(this, 8),
+                    Ui.dp(this, 14), Ui.dp(this, 8));
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            cp.setMarginEnd(Ui.dp(this, 8));
+            tv.setOnClickListener(v -> {
+                input.setText(c[1]);
+                run.accept(c[1]);
+            });
+            chipRow.addView(tv, cp);
+        }
+        hs.addView(chipRow);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        hp.topMargin = Ui.dp(this, 14);
+        col.addView(hs, hp);
+        col.addView(resultsBox);
+    }
 
     // ================= إعدادات وحسابي كيما وجبات الجامعة بالضبط =================
     /** بطاقة بيضاء مدورة كبيرة بحد بيج، كيما بطاقات إعدادات الوجبات. */
