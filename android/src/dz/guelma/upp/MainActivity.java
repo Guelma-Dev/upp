@@ -149,6 +149,7 @@ public class MainActivity extends Activity {
         try { select(0); } finally { suppressAnim = false; }
         refreshAll();
         Notify.ensureChannel(this);
+        ClassReminder.scheduleAll(this);
         if (android.os.Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
                         != android.content.pm.PackageManager.PERMISSION_GRANTED)
@@ -194,6 +195,7 @@ public class MainActivity extends Activity {
                 Photo.refresh(this);
                 Photo.refreshLogo(this);
                 Notify.scanPms(this);
+                ClassReminder.scheduleAll(this);
             } catch (Exception ignored) {
             } finally {
                 refreshing = false;
@@ -1904,6 +1906,7 @@ public class MainActivity extends Activity {
             se.salle = salle.getText().toString().trim();
             se.type = type[0];
             if (Schedule.manualSave(this, list)) {
+                ClassReminder.scheduleAll(this);
                 Toast.makeText(this, "حفظت الحصة", Toast.LENGTH_SHORT).show();
                 replaceTop("الرزنامة", scheduleBody());
             } else {
@@ -1925,6 +1928,7 @@ public class MainActivity extends Activity {
                 List<Schedule.Seance> list = Schedule.manualAll(this);
                 list.removeIf(x -> x.id.equals(existing.id));
                 if (Schedule.manualSave(this, list)) {
+                ClassReminder.scheduleAll(this);
                     Toast.makeText(this, "حذفت الحصة", Toast.LENGTH_SHORT).show();
                     replaceTop("الرزنامة", scheduleBody());
                 }
@@ -3452,6 +3456,7 @@ public class MainActivity extends Activity {
         Icons chev = new Icons(this, Icons.CHEV, Color.argb(166, 255, 255, 255), 2.2f);
         pill.addView(chev, new LinearLayout.LayoutParams(Ui.dp(this, 18), Ui.dp(this, 18)));
         pill.setOnClickListener(v -> {
+            ClassReminder.cancelAll(this);
             Session.logout(this);
             startActivity(new Intent(this, LoginActivity.class));
             finish();
@@ -8293,6 +8298,9 @@ public class MainActivity extends Activity {
                 boolean now = !prefs.getBoolean(key, true);
                 prefs.edit().putBoolean(key, now).apply();
                 ((TextView) row.getChildAt(2)).setText(now ? "مفعلة" : "معطلة");
+                if ("class_reminder".equals(key)
+                        || "notifications".equals(key))
+                    ClassReminder.scheduleAll(this);
             });
         }
         if (Admin.isAdmin(this))

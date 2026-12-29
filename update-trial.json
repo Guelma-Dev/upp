@@ -1,9 +1,9 @@
 {
-  "versionCode": 52,
-  "versionName": "0.9.31",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.31-3f688e10.apk",
-  "size": 2524017,
-  "sha256": "3f688e1075a7fbc03619a62a69cd537104ce5e7a98f675f9b530788d2024c72a",
+  "versionCode": 53,
+  "versionName": "0.9.32",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.32-d27f3120.apk",
+  "size": 2630956,
+  "sha256": "d27f3120e5e64935207602568b40454f51957d3e88ab97dc0eb588f3cd967fe4",
   "mandatory": false,
-  "notes": "إصلاح بحث سكريبد العالق"
+  "notes": "تذكير قبل كل حصة بساعة"
 }
