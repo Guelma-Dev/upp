@@ -22,7 +22,7 @@ public class SplashActivity extends Activity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         Session.migrateLegacy(this);
-        boolean loggedIn = Session.valid(this);
+        boolean loggedIn = Session.hasAccount(this);
 
         // غير مسجل: موجة سوداء فوق، شريط حالة أسود بأيقونات فاتحة.
         // مسجل: خلفية فاتحة، أيقونات داكنة. السفلي فاتح دائما بلا فراغ أسود.
@@ -76,7 +76,7 @@ public class SplashActivity extends Activity {
         long total = loggedIn ? 1500 : 1750;
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
             startActivity(new Intent(this, loggedIn ? MainActivity.class : LoginActivity.class));
-            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+            overridePendingTransition(0, 0);
             finish();
         }, total);
     }

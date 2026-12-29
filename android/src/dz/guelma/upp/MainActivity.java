@@ -144,7 +144,9 @@ public class MainActivity extends Activity {
             return insets;
         });
         setContentView(shell);
-        select(0);
+        // أول عرض بلا حركة دخول: alpha 0 فوق الخلفية كان اللمعة البيضاء
+        suppressAnim = true;
+        try { select(0); } finally { suppressAnim = false; }
         refreshAll();
         Notify.ensureChannel(this);
         if (android.os.Build.VERSION.SDK_INT >= 33
@@ -173,6 +175,7 @@ public class MainActivity extends Activity {
         gradesLoading = true;
         new Thread(() -> {
             try {
+                if (!Session.valid(this)) Net.relogin(this);
                 Identity.refresh(this);
                 Grades.refresh(this);
                 Subjects.refresh(this);
@@ -335,6 +338,7 @@ public class MainActivity extends Activity {
             return;
         }
         ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
         LinearLayout inner = new LinearLayout(this);
         inner.setOrientation(LinearLayout.VERTICAL);
         inner.setPadding(0, fullBleed ? Ui.dp(this, 10) : Ui.dp(this, 6),
@@ -776,6 +780,7 @@ public class MainActivity extends Activity {
 
     private ScrollView scrollCol(LinearLayout[] holder) {
         ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
         scroll.setClipToPadding(false);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -2823,7 +2828,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         tp.topMargin = Ui.dp(this, 12);
-        tp.bottomMargin = Ui.dp(this, 12);
+        tp.bottomMargin = Ui.dp(this, 10);
         col.addView(toggle, tp);
 
         StudentCardView card = new StudentCardView(this);
@@ -3245,17 +3250,17 @@ public class MainActivity extends Activity {
     private LinearLayout mealsCard() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.card(Color.WHITE, Ui.BORDER, 32, this));
+        card.setBackground(Ui.card(Color.WHITE, Ui.BORDER, 24, this));
         card.setElevation(Ui.dp(this, 1.5f));
-        card.setPadding(Ui.dp(this, 18), Ui.dp(this, 6), Ui.dp(this, 18), Ui.dp(this, 6));
+        card.setPadding(Ui.dp(this, 14), Ui.dp(this, 4), Ui.dp(this, 14), Ui.dp(this, 4));
         return card;
     }
 
     private void mealsSection(LinearLayout col, String title) {
-        TextView t = Ui.text(this, title, 20, Ui.black(this), Ui.INK);
+        TextView t = Ui.text(this, title, 19, Ui.black(this), Ui.INK);
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        tp.topMargin = Ui.dp(this, 26);
+        tp.topMargin = Ui.dp(this, 22);
         tp.bottomMargin = Ui.dp(this, 12);
         col.addView(t, tp);
     }
@@ -3263,12 +3268,12 @@ public class MainActivity extends Activity {
     /** بطاقة الحساب: مربع بيج مدور بأيقونة، الاسم، والإقامة/المستوى تحتها. */
     private LinearLayout accountCard() {
         LinearLayout card = mealsCard();
-        card.setPadding(Ui.dp(this, 18), Ui.dp(this, 18), Ui.dp(this, 18), Ui.dp(this, 18));
+        card.setPadding(Ui.dp(this, 14), Ui.dp(this, 11), Ui.dp(this, 14), Ui.dp(this, 11));
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         FrameLayout box = new FrameLayout(this);
-        box.setBackground(Ui.card(Ui.BEIGE, Ui.BORDER, 18, this));
+        box.setBackground(Ui.card(Ui.BEIGE, Ui.BORDER, 14, this));
         box.setClipToOutline(true);
         Bitmap photo = Photo.cached(this);
         if (photo != null) {
@@ -3281,25 +3286,25 @@ public class MainActivity extends Activity {
                     FrameLayout.LayoutParams.MATCH_PARENT));
         } else {
             Icons icon = new Icons(this, Icons.USER, Ui.INK, 2.1f);
-            FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 30));
+            FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24));
             ip.gravity = Gravity.CENTER;
             box.addView(icon, ip);
         }
         box.setOnClickListener(v -> pickLocalPhoto());
         Ui.press(box);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Ui.dp(this, 64), Ui.dp(this, 64));
-        bp.setMarginEnd(Ui.dp(this, 16));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Ui.dp(this, 46), Ui.dp(this, 46));
+        bp.setMarginEnd(Ui.dp(this, 14));
         row.addView(box, bp);
         LinearLayout tx = new LinearLayout(this);
         tx.setOrientation(LinearLayout.VERTICAL);
-        tx.addView(Ui.text(this, Identity.fullNameAr(this), 19, Ui.black(this), Ui.INK));
+        tx.addView(Ui.text(this, Identity.fullNameAr(this), 16.5f, Ui.black(this), Ui.INK));
         String sub = Services.residenceName(Services.residence(this));
         if (sub.isEmpty()) {
             JSONObject c = Identity.currentCard(this);
             sub = Store.pick(c, "niveauLibelleLongAr", "ofLlFiliereArabe", "ofLlFiliere");
         }
         if (!sub.isEmpty()) {
-            TextView sv = Ui.text(this, sub, 14, Ui.med(this), Ui.MUTED);
+            TextView sv = Ui.text(this, sub, 12.5f, Ui.med(this), Ui.MUTED);
             LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             sp.topMargin = Ui.dp(this, 4);
@@ -3317,19 +3322,20 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, Ui.dp(this, 14), 0, Ui.dp(this, 14));
+        row.setPadding(0, Ui.dp(this, 11), 0, Ui.dp(this, 11));
+        row.setMinimumHeight(Ui.dp(this, 62));
         FrameLayout box = new FrameLayout(this);
-        box.setBackground(Ui.card(Ui.BEIGE, Ui.BORDER, 16, this));
+        box.setBackground(Ui.card(Ui.BEIGE, Ui.BORDER, 14, this));
         Icons icon = new Icons(this, iconKind, Ui.INK, 2f);
-        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(Ui.dp(this, 25), Ui.dp(this, 25));
+        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(Ui.dp(this, 20), Ui.dp(this, 20));
         ip.gravity = Gravity.CENTER;
         box.addView(icon, ip);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Ui.dp(this, 54), Ui.dp(this, 54));
-        bp.setMarginEnd(Ui.dp(this, 16));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40));
+        bp.setMarginEnd(Ui.dp(this, 15));
         row.addView(box, bp);
         LinearLayout tx = new LinearLayout(this);
         tx.setOrientation(LinearLayout.VERTICAL);
-        TextView titleView = Ui.text(this, title, 16.5f, Ui.bold(this), Ui.INK);
+        TextView titleView = Ui.text(this, title, 15, Ui.bold(this), Ui.INK);
         titleView.setSingleLine(true);
         titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         tx.addView(titleView);
@@ -3349,7 +3355,7 @@ public class MainActivity extends Activity {
             pill.setGravity(Gravity.CENTER);
             pill.setBackground(Ui.card(Color.WHITE, Ui.BORDER, 999, this));
             pill.setSingleLine(true);
-            pill.setPadding(Ui.dp(this, 18), Ui.dp(this, 10), Ui.dp(this, 18), Ui.dp(this, 10));
+            pill.setPadding(Ui.dp(this, 14), Ui.dp(this, 7), Ui.dp(this, 14), Ui.dp(this, 7));
             row.addView(pill);
         } else {
             Icons chev = new Icons(this, Icons.CHEV, Ui.INK, 2f);
@@ -7975,22 +7981,130 @@ public class MainActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         JSONArray cards = Identity.cardsCached(this);
-        if (cards.length() == 0) {
+        java.util.List<JSONObject> regs = new java.util.ArrayList<>();
+        for (int i = 0; i < cards.length(); i++) {
+            JSONObject c = cards.optJSONObject(i);
+            if (c != null) regs.add(c);
+        }
+        if (regs.isEmpty()) {
             emptySmall(col, refreshing ? "جاري الجلب" : "لا توجد تسجيلات");
             return col;
         }
-        LinearLayout list = whiteCard();
-        for (int i = 0; i < cards.length(); i++) {
-            JSONObject c = cards.optJSONObject(i);
-            if (c == null) continue;
-            String year = Store.pick(c, "anneeAcademiqueCode");
-            String level = Store.pick(c, "niveauLibelleLongAr", "ofLlFiliereArabe", "ofLlFiliere");
-            String reg = Store.pick(c, "numeroInscription");
-            addRow(list, Icons.FILE, year.isEmpty() ? "تسجيل" : "السنة الجامعية " + year,
-                    level, reg, i == cards.length() - 1);
+        // الأحدث أولا بالسنة الجامعية، فالأولى هي التسجيل الحالي
+        regs.sort((a, b) -> regYear(b).compareTo(regYear(a)));
+        col.addView(regCard(regs.get(0), true));
+        if (regs.size() > 1) {
+            section(col, "التسجيلات السابقة", "");
+            for (int i = 1; i < regs.size(); i++) {
+                LinearLayout card = regCard(regs.get(i), false);
+                LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT);
+                cp.topMargin = Ui.dp(this, 10);
+                card.setLayoutParams(cp);
+                col.addView(card);
+            }
         }
-        col.addView(list);
         return col;
+    }
+
+    private String regYear(JSONObject c) {
+        return Store.pick(c, "anneeAcademiqueCode", "anneeAcademique",
+                "codeAnneeAcademique", "anneeAcademiqueLibelle");
+    }
+
+    /** بطاقة تسجيل كاملة كيما بروغرس بهوية التطبيق: بلا رقم خام وبلا قص. */
+    private LinearLayout regCard(JSONObject c, boolean current) {
+        int fg = current ? Color.WHITE : Ui.INK;
+        int sub = current ? Ui.WAVE_BEIGE : Ui.MUTED;
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Ui.card(current ? Ui.INK : Color.WHITE,
+                current ? 0 : Ui.LINE, 24, this));
+        card.setElevation(Ui.dp(this, 1.5f));
+        card.setPadding(Ui.dp(this, 18), Ui.dp(this, 16),
+                Ui.dp(this, 18), Ui.dp(this, 16));
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        String year = regYear(c);
+        if (!year.isEmpty()) head.addView(chip(year, !current));
+        TextView tag = Ui.text(this, current ? "التسجيل الحالي" : "تسجيل سابق",
+                12, Ui.bold(this), sub);
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        tp.setMarginStart(Ui.dp(this, 10));
+        head.addView(tag, tp);
+        card.addView(head);
+
+        String cycle = Store.pick(c, "libelleLongArCycle", "cycleLibelleAr",
+                "niveauLibelleLongAr", "niveauLibelleAr");
+        String level = Store.pick(c, "niveauCode", "codeNiveau",
+                "niveauLibelleCourtAr", "niveauLibelleCourt");
+        if (!level.isEmpty() && level.equals(cycle)) level = "";
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams trp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        trp.topMargin = Ui.dp(this, 12);
+        titleRow.setLayoutParams(trp);
+        TextView title = Ui.text(this, cycle.isEmpty() ? "تسجيل جامعي" : cycle,
+                21, Ui.black(this), fg);
+        titleRow.addView(title, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        if (!level.isEmpty()) {
+            TextView lv = chip(level, !current);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.setMarginStart(Ui.dp(this, 10));
+            titleRow.addView(lv, lp);
+        }
+        card.addView(titleRow);
+
+        View div = new View(this);
+        div.setBackgroundColor(current ? Ui.MUTED : Ui.LINE);
+        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 1);
+        dp.topMargin = Ui.dp(this, 14);
+        dp.bottomMargin = Ui.dp(this, 4);
+        card.addView(div, dp);
+
+        String etab = Store.pick(c, "etablissementLibelleAr",
+                "llEtablissementArabe", "etablissementLibelle");
+        String domaine = Store.pick(c, "ofLlDomaineArabe");
+        String filiere = Store.pick(c, "ofLlFiliereArabe", "filiereLibelleAr");
+        String spec = Store.pick(c, "ofLlSpecialiteArabe", "specialiteLibelleAr");
+        regRow(card, "المؤسسة الجامعية", etab, fg, sub);
+        regRow(card, "الميدان", domaine, fg, sub);
+        regRow(card, "الفرع", filiere, fg, sub);
+        if (!spec.isEmpty() && !spec.equals(filiere))
+            regRow(card, "التخصص", spec, fg, sub);
+        return card;
+    }
+
+    private void regRow(LinearLayout card, String label, String value,
+                        int fg, int sub) {
+        if (value == null || value.trim().isEmpty()) return;
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        rp.topMargin = Ui.dp(this, 10);
+        row.setLayoutParams(rp);
+        row.addView(Ui.text(this, label, 11.5f, Ui.bold(this), sub));
+        TextView v = Ui.text(this, value.trim(), 15, Ui.bold(this), fg);
+        v.setLineSpacing(0, 1.25f);
+        LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        vp.topMargin = Ui.dp(this, 2);
+        row.addView(v, vp);
+        card.addView(row);
     }
 
     private View settingsBody() {

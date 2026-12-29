@@ -53,6 +53,7 @@ public class LoginActivity extends Activity {
         waveFullH = Ui.dp(this, 306);
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
         scroll.setBackgroundColor(Ui.BG);
         scroll.setFillViewport(true);
         LinearLayout root = new LinearLayout(this);
@@ -183,11 +184,7 @@ public class LoginActivity extends Activity {
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         rtp.setMarginStart(Ui.dp(this, 8));
         row.addView(rememberText, rtp);
-        row.setOnClickListener(v -> {
-            remember = !remember;
-            checkMark.setText(remember ? "✓" : "");
-            checkMark.setBackground(Ui.card(remember ? Ui.INK : Color.rgb(221, 215, 200), 0, 7, this));
-        });
+        // تذكرني ثابت: لا خروج إلا بزر تسجيل الخروج
         form.addView(row);
 
         Button loginBtn = new Button(this);
@@ -344,10 +341,10 @@ public class LoginActivity extends Activity {
                     btn.setAlpha(1f);
                     if (r.code >= 200 && r.code < 300 && !r.json().optString("token").isEmpty()) {
                         Session.save(this, r.json());
-                        if (remember) Session.saveVault(this, user, pass);
-                        else Session.clearVault(this);
+                        // الجلسة تحفظ دائما: لا خروج إلا بزر تسجيل الخروج
+                        Session.saveVault(this, user, pass);
                         startActivity(new Intent(this, MainActivity.class));
-                        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+                        overridePendingTransition(0, 0);
                         finish();
                     } else if (r.code == 400 || r.code == 401 || r.code == 403) {
                         errorText.setText("بيانات الدخول غير صحيحة");

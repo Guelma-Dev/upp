@@ -1,9 +1,9 @@
 {
-  "versionCode": 48,
-  "versionName": "0.9.27",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.27-564e5cb9.apk",
+  "versionCode": 49,
+  "versionName": "0.9.28",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.28-89d171df.apk",
   "size": 2519921,
-  "sha256": "564e5cb9a8e357bb23ad3d1cca8c73b7c828233135e0d02ce709ed08c504bd41",
+  "sha256": "89d171dfc45ba85e9315b173692cd353d5782fc65de5e8062cd8b469d88b67fe",
   "mandatory": false,
-  "notes": "تنظيم بطاقة تلغرام وتصغير بطاقة البحوث"
+  "notes": "تسجيلاتي كاملة، حفظ الجلسة، إصلاح اللمعة وشريط التمرير وتصغير حسابي"
 }

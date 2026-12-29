@@ -89,6 +89,12 @@ public final class Session {
         }
     }
 
+    /** حساب محفوظ: جلسة أو خزنة، وبلا خروج صريح بالزر. انتهاء التوكن لا يخرج. */
+    public static boolean hasAccount(Context c) {
+        if (prefs(c).getBoolean("logged_out", false)) return false;
+        return !token(c).isEmpty() || readVault(c) != null;
+    }
+
     public static void logout(Context c) {
         Admin.lock(c);
         Photo.clear(c);
