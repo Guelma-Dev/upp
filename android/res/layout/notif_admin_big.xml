@@ -60,11 +60,14 @@
                 android:textDirection="ltr"
                 android:textSize="46sp" />
 
-            <View
+            <!-- TextView لا View: RemoteViews يرفض <View> العادي
+                 فيسقط النظام الإشعار كله بصمت (عطل 0.9.34) -->
+            <TextView
                 android:layout_width="7dp"
                 android:layout_height="7dp"
                 android:layout_marginTop="2dp"
-                android:background="@drawable/notif_admin_dot" />
+                android:background="@drawable/notif_admin_dot"
+                android:text="" />
         </LinearLayout>
 
         <TextView

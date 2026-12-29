@@ -45,18 +45,28 @@ final class Notify {
      */
     static synchronized boolean showPushOnce(Context c, String key,
                                              String title, String body) {
+        SharedPreferences p = null;
+        Set<String> shown = null;
         if (key != null && !key.isEmpty()) {
-            SharedPreferences p = c.getSharedPreferences(
-                    "upp_notify", Context.MODE_PRIVATE);
-            Set<String> shown = new HashSet<>(
+            p = c.getSharedPreferences("upp_notify", Context.MODE_PRIVATE);
+            shown = new HashSet<>(
                     p.getStringSet("srv_shown", new HashSet<>()));
             if (shown.contains(key)) return false;
+        }
+        // العلامة بعد العرض لا قبله: الدالة متزامنة فلا سباق بين
+        // المسارين، ولو فشل العرض لا يضيع الإشعار للأبد بعلامة كاذبة
+        // (عطل 0.9.34: تخطيط مرفوض أسقط العرض والعلامة منعت FCM).
+        if (!showPush(c, title, body, key)) return false;
+        if (p != null) {
             shown.add(key);
-            // commit لا apply: العلامة لازم تثبت قبل أي مسار ثان.
             p.edit().putStringSet("srv_shown", shown).commit();
         }
-        showPush(c, title, body, key);
         return true;
+    }
+
+    private static boolean wasShown(Context c, String key) {
+        return c.getSharedPreferences("upp_notify", Context.MODE_PRIVATE)
+                .getStringSet("srv_shown", new HashSet<>()).contains(key);
     }
 
     /** إشعار FCM وارد من المسؤول. */
@@ -64,11 +74,14 @@ final class Notify {
         showPush(c, title, body, "");
     }
 
-    private static void showPush(Context c, String title, String body,
-                                 String key) {
+    /** true إن عرض فعلا أو أوقف بإعداد الطالب، false إن فشل العرض. */
+    private static boolean showPush(Context c, String title, String body,
+                                    String key) {
         boolean on = c.getSharedPreferences("upp_settings", Context.MODE_PRIVATE)
                 .getBoolean("notifications", true);
-        if (!on) return;
+        if (!on) return true;
+        if (title == null) title = "";
+        if (body == null) body = "";
         ensureChannel(c);
         String shownTitle = title.isEmpty() ? "بوابة الطالب" : title;
         // معرف ثابت من مفتاح الإشعار: أي عرض مكرر يستبدل نفسه
@@ -100,22 +113,49 @@ final class Notify {
         big.setTextViewText(R.id.notif_admin_body, body);
         String readLabel = key != null && key.startsWith("sup-")
                 ? "فتح الرد" : "قراءة الإعلان";
-        Notification n = new Notification.Builder(c, CH_ANN)
-                .setSmallIcon(R.drawable.ic_notif)
-                .setContentTitle(shownTitle)
-                .setContentText(body)
-                .setStyle(new Notification.DecoratedCustomViewStyle())
-                .setCustomContentView(small)
-                .setCustomBigContentView(big)
-                .setContentIntent(pi)
-                .addAction(new Notification.Action.Builder(
-                        R.drawable.ic_notif, readLabel, pi).build())
-                .addAction(new Notification.Action.Builder(
-                        R.drawable.ic_notif, "إغلاق", dismissPi).build())
-                .setAutoCancel(true)
-                .build();
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        if (nm != null) nm.notify(id, n);
+        if (nm == null) return false;
+        try {
+            Notification n = new Notification.Builder(c, CH_ANN)
+                    .setSmallIcon(R.drawable.ic_notif)
+                    .setContentTitle(shownTitle)
+                    .setContentText(body)
+                    .setStyle(new Notification.DecoratedCustomViewStyle())
+                    .setCustomContentView(small)
+                    .setCustomBigContentView(big)
+                    .setContentIntent(pi)
+                    .addAction(new Notification.Action.Builder(
+                            R.drawable.ic_notif, readLabel, pi).build())
+                    .addAction(new Notification.Action.Builder(
+                            R.drawable.ic_notif, "إغلاق", dismissPi).build())
+                    .setAutoCancel(true)
+                    .build();
+            nm.notify(id, n);
+            return true;
+        } catch (Throwable customFailed) {
+            // الشكل المخصص لا يحبس الإشعار أبدا: بديل عادي بنفس
+            // العنوان والنص والأزرار إن رفض النظام التخطيط.
+            try {
+                Notification plain = new Notification.Builder(c, CH_ANN)
+                        .setSmallIcon(R.drawable.ic_notif)
+                        .setContentTitle(shownTitle)
+                        .setContentText(body)
+                        .setStyle(new Notification.BigTextStyle()
+                                .bigText(body))
+                        .setContentIntent(pi)
+                        .addAction(new Notification.Action.Builder(
+                                R.drawable.ic_notif, readLabel, pi).build())
+                        .addAction(new Notification.Action.Builder(
+                                R.drawable.ic_notif, "إغلاق", dismissPi)
+                                .build())
+                        .setAutoCancel(true)
+                        .build();
+                nm.notify(id, plain);
+                return true;
+            } catch (Throwable plainFailed) {
+                return false;
+            }
+        }
     }
 
     /** إشعارات خادم المسؤول: الجديد منها إشعار محلي وشارة، ولو غاب FCM. */
@@ -132,11 +172,17 @@ final class Notify {
             if (o == null) continue;
             String key = "srv-" + o.optLong("id");
             if (seen.contains(key)) continue;
-            seen.add(key);
-            if (!first && showPushOnce(c, key,
+            if (first) {
+                seen.add(key);
+            } else if (showPushOnce(c, key,
                     o.optString("title"), o.optString("body"))) {
+                seen.add(key);
                 fresh++;
+            } else if (wasShown(c, key)) {
+                // عرض عبر FCM قبل الجلب: لا يعاد ولا يعد جديدا.
+                seen.add(key);
             }
+            // فشل عرض حقيقي: يبقى غير مشاهد فيعاد في الجلب الموالي.
         }
         p.edit().putStringSet("srv_seen", seen)
                 .putBoolean("srv_seeded", true)
