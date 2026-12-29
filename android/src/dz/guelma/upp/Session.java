@@ -148,6 +148,10 @@ public final class Session {
         }
     }
 
+    public static void clearPmsVault(Context c) {
+        prefs(c).edit().remove("pms_vault_iv").remove("pms_vault_data").apply();
+    }
+
     public static void clearVault(Context c) {
         prefs(c).edit().remove("vault_iv").remove("vault_data").apply();
     }

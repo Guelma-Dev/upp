@@ -133,7 +133,21 @@ public final class Campus {
      * «تذكرني» بروغرس برقم محول (2025←2525) وكلمة السر نفسها —
      * حساب واحد عند محمد، والربط التلقائي هو الأصل.
      */
+    public static boolean pmsLoggedOut(Context c) {
+        return "1".equals(Store.cached(c, "pmsLoggedOut"));
+    }
+
+    /** تسجيل خروج PMS برك: جلسة وخزنة وكاش PMS، بلا مس جلسة بوابة الطالب. */
+    public static void pmsLogout(Context c) {
+        Store.put(c, "pmsLoggedOut", "1");
+        Store.put(c, "pmsStudentId", "");
+        Store.put(c, "pmsError", "");
+        for (String ep : PMS_ENDPOINTS) Store.put(c, "pms_" + ep, "");
+        Session.clearPmsVault(c);
+    }
+
     public static String pmsLogin(Context c) {
+        if (pmsLoggedOut(c)) return "";
         String cached = Store.cached(c, "pmsStudentId");
         if (cached != null && cached.trim().matches("\\d+")) return cached.trim();
         String[] pms = Session.readPmsVault(c);
@@ -151,6 +165,7 @@ public final class Campus {
 
     /** ربط جامعتي من حقل كلمة السر: دخول + حفظ في خزنتها + جلب البيانات. */
     public static boolean pmsLink(Context c, String user, String pass) {
+        Store.put(c, "pmsLoggedOut", "");
         String sid = pmsLoginWith(c, user, pass, true);
         if (sid.isEmpty()) return false;
         refreshPms(c);

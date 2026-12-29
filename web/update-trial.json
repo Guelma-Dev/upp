@@ -1,9 +1,9 @@
 {
-  "versionCode": 39,
-  "versionName": "0.9.18",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.18-45cb33c8.apk",
-  "size": 2503537,
-  "sha256": "45cb33c8962384793901864f2fcfe546edde9c220b8860f58d5701cd81cf64a5",
+  "versionCode": 41,
+  "versionName": "0.9.20",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.20-1503cb11.apk",
+  "size": 2507633,
+  "sha256": "1503cb117f963eaf76196c49b068121fa686e37632fe007fa606017806889d21",
   "mandatory": false,
-  "notes": "إشعارات جامعتي بالعربي مصنفة ومفهومة"
+  "notes": "إصلاح دخول بوابة الطالب وPMS وتسجيل خروج PMS"
 }

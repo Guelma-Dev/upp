@@ -4337,6 +4337,10 @@ public class MainActivity extends Activity {
         JSONObject prof = Campus.pmsObj(this, "api_student_profile");
         JSONObject profData = prof.optJSONObject("data");
         if (profData != null) prof = profData;
+        if (Campus.pmsLoggedOut(this)) {
+            campusLinkForm(col);
+            return col;
+        }
         boolean linked = Campus.pmsHas(this, "get_dashboard_data")
                 || Campus.pmsHas(this, "api_student_profile")
                 || Campus.pmsHas(this, "get_student_modules");
@@ -4469,6 +4473,16 @@ public class MainActivity extends Activity {
         mineP.topMargin = Ui.dp(this, 12);
         col.addView(mine, mineP);
 
+        LinearLayout pmsOut = qaWide(Icons.LOGOUT, "تسجيل الخروج من PMS", "");
+        LinearLayout.LayoutParams outP = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        outP.topMargin = Ui.dp(this, 18);
+        pmsOut.setOnClickListener(v -> {
+            Campus.pmsLogout(this);
+            subScreen("PMS", campusBody());
+        });
+        col.addView(pmsOut, outP);
+
         return col;
     }
 
@@ -4486,6 +4500,9 @@ public class MainActivity extends Activity {
         EditText user = new EditText(this);
         user.setHint("رقم التسجيل");
         user.setInputType(InputType.TYPE_CLASS_NUMBER);
+        user.setId(View.generateViewId());
+        user.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
+        user.setImeActionLabel("التالي", android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
         user.setTypeface(Ui.med(this));
         user.setTextSize(14);
         if (vault != null) user.setText(Campus.pmsUsername(vault[0]));
@@ -4497,6 +4514,19 @@ public class MainActivity extends Activity {
         pass.setHint("كلمة سر PMS");
         pass.setInputType(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        pass.setId(View.generateViewId());
+        pass.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        pass.setImeActionLabel("دخول", android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        pass.setTransformationMethod(
+                android.text.method.PasswordTransformationMethod.getInstance());
+        user.setNextFocusDownId(pass.getId());
+        user.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT) {
+                pass.requestFocus();
+                return true;
+            }
+            return false;
+        });
         pass.setTypeface(Ui.med(this));
         pass.setTextSize(14);
         LinearLayout passRow = new LinearLayout(this);
@@ -4504,22 +4534,21 @@ public class MainActivity extends Activity {
         passRow.setGravity(Gravity.CENTER_VERTICAL);
         passRow.addView(pass, new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Icons eye = new Icons(this, Icons.EYE, Ui.MUTED, 1.9f);
+        Icons eye = new Icons(this, Icons.EYE_OFF, Ui.MUTED, 1.6f);
         eye.setContentDescription("إظهار كلمة السر");
         Ui.press(eye);
         final boolean[] shown = {false};
         eye.setOnClickListener(v -> {
             shown[0] = !shown[0];
             int sel = pass.getSelectionStart();
-            pass.setInputType(InputType.TYPE_CLASS_TEXT | (shown[0]
-                    ? InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-                    : InputType.TYPE_TEXT_VARIATION_PASSWORD));
-            pass.setTypeface(Ui.med(this));
+            pass.setTransformationMethod(shown[0]
+                    ? android.text.method.HideReturnsTransformationMethod.getInstance()
+                    : android.text.method.PasswordTransformationMethod.getInstance());
             if (sel >= 0) pass.setSelection(Math.min(sel, pass.length()));
-            eye.setKind(shown[0] ? Icons.EYE_OFF : Icons.EYE);
+            eye.setKind(shown[0] ? Icons.EYE : Icons.EYE_OFF);
             eye.setContentDescription(shown[0] ? "إخفاء كلمة السر" : "إظهار كلمة السر");
         });
-        passRow.addView(eye, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
+        passRow.addView(eye, new LinearLayout.LayoutParams(Ui.dp(this, 27), Ui.dp(this, 27)));
         card.addView(passRow, up);
         TextView btn = Ui.text(this, "ربط PMS", 14.5f, Ui.bold(this), Color.WHITE);
         btn.setGravity(Gravity.CENTER);
@@ -4553,6 +4582,13 @@ public class MainActivity extends Activity {
                     }
                 });
             }).start();
+        });
+        pass.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+                btn.performClick();
+                return true;
+            }
+            return false;
         });
         col.addView(card);
     }

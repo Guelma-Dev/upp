@@ -1,9 +1,9 @@
 {
-  "versionCode": 40,
-  "versionName": "0.9.19",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.19-f5870415.apk",
+  "versionCode": 41,
+  "versionName": "0.9.20",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.20-1503cb11.apk",
   "size": 2507633,
-  "sha256": "f587041573756864fd1d2e940f64dc0c4485c031742ef976b3b63cbe2e17c986",
+  "sha256": "1503cb117f963eaf76196c49b068121fa686e37632fe007fa606017806889d21",
   "mandatory": false,
-  "notes": "فصل إشعارات بوابة الطالب عن PMS واسم PMS"
+  "notes": "إصلاح دخول بوابة الطالب وPMS وتسجيل خروج PMS"
 }
