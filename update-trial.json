@@ -1,9 +1,9 @@
 {
-  "versionCode": 36,
-  "versionName": "0.9.15",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.15-c56156e7.apk",
+  "versionCode": 37,
+  "versionName": "0.9.16",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.16-33058389.apk",
   "size": 2487153,
-  "sha256": "c56156e7bffb1bbbd3290f7579aa1bb4b6bc537d7196bd373ea0ce1ef7c50bcd",
+  "sha256": "3305838958d43558cf320c78c1d678872d7d838c0c3a2b8f953055f8351d5fd4",
   "mandatory": false,
-  "notes": "ترتيب الرئيسية: وصول سريع قبل حصص اليوم"
+  "notes": "إصلاح تكرار الإشعارات"
 }

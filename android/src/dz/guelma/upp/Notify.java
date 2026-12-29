@@ -34,8 +34,34 @@ final class Notify {
                     "الإعلانات", NotificationManager.IMPORTANCE_DEFAULT));
     }
 
+    /**
+     * عرض إشعار مسؤول مرة واحدة فقط بمعرفه الثابت (srv-N/ann-N):
+     * FCM وجلب الخادم مساران لنفس الإشعار، فأيهما وصل أولا يعرض
+     * والثاني يسكت. يرجع true إن عرض فعلا الآن.
+     */
+    static synchronized boolean showPushOnce(Context c, String key,
+                                             String title, String body) {
+        if (key != null && !key.isEmpty()) {
+            SharedPreferences p = c.getSharedPreferences(
+                    "upp_notify", Context.MODE_PRIVATE);
+            Set<String> shown = new HashSet<>(
+                    p.getStringSet("srv_shown", new HashSet<>()));
+            if (shown.contains(key)) return false;
+            shown.add(key);
+            // commit لا apply: العلامة لازم تثبت قبل أي مسار ثان.
+            p.edit().putStringSet("srv_shown", shown).commit();
+        }
+        showPush(c, title, body, key);
+        return true;
+    }
+
     /** إشعار FCM وارد من المسؤول. */
     static void showPush(Context c, String title, String body) {
+        showPush(c, title, body, "");
+    }
+
+    private static void showPush(Context c, String title, String body,
+                                 String key) {
         boolean on = c.getSharedPreferences("upp_settings", Context.MODE_PRIVATE)
                 .getBoolean("notifications", true);
         if (!on) return;
@@ -52,7 +78,12 @@ final class Notify {
                 .setAutoCancel(true)
                 .build();
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        if (nm != null) nm.notify((int) (System.currentTimeMillis() & 0xffff), n);
+        // معرف ثابت من مفتاح الإشعار: أي عرض مكرر يستبدل نفسه
+        // بدل ما يتراكم إشعارا ثانيا في الدرج.
+        int id = key == null || key.isEmpty()
+                ? (int) (System.currentTimeMillis() & 0xffff)
+                : 100000 + (key.hashCode() & 0x3fffff);
+        if (nm != null) nm.notify(id, n);
     }
 
     /** إشعارات خادم المسؤول: الجديد منها إشعار محلي وشارة، ولو غاب FCM. */
@@ -70,9 +101,9 @@ final class Notify {
             String key = "srv-" + o.optLong("id");
             if (seen.contains(key)) continue;
             seen.add(key);
-            if (!first) {
+            if (!first && showPushOnce(c, key,
+                    o.optString("title"), o.optString("body"))) {
                 fresh++;
-                showPush(c, o.optString("title"), o.optString("body"));
             }
         }
         p.edit().putStringSet("srv_seen", seen)

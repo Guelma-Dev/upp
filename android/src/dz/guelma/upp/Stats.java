@@ -97,6 +97,7 @@ final class Stats {
             JSONObject b = new JSONObject();
             b.put("title", title);
             b.put("body", body);
+            b.put("clientId", java.util.UUID.randomUUID().toString());
             call(c, "POST", "/api/admin/announcements", b, done);
         } catch (Exception e) { done.onDone(null, "error"); }
     }
@@ -108,6 +109,7 @@ final class Stats {
             JSONObject b = new JSONObject();
             b.put("title", title);
             b.put("body", body);
+            b.put("clientId", java.util.UUID.randomUUID().toString());
             call(c, "POST", "/api/admin/notifications", b, done);
         } catch (Exception e) { done.onDone(null, "error"); }
     }

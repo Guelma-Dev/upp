@@ -84,9 +84,10 @@ SCHEMA = """
         install_id TEXT, event TEXT, version TEXT, version_code INTEGER,
         wilaya TEXT, day TEXT, ts BIGINT);
     CREATE TABLE IF NOT EXISTS announcements(
-        id {serial}, title TEXT, body TEXT, ts BIGINT);
+        id {serial}, title TEXT, body TEXT, ts BIGINT, client_id TEXT);
     CREATE TABLE IF NOT EXISTS notifications(
-        id {serial}, title TEXT, body TEXT, pushed INTEGER, ts BIGINT);
+        id {serial}, title TEXT, body TEXT, pushed INTEGER, ts BIGINT,
+        client_id TEXT);
     CREATE TABLE IF NOT EXISTS support(
         id {serial}, install_id TEXT, text TEXT, ts BIGINT);
     CREATE TABLE IF NOT EXISTS admin_auth(
@@ -201,12 +202,29 @@ class Conn:
             self.cur = self.raw.cursor(
                 cursor_factory=psycopg2.extras.RealDictCursor)
             self.cur.execute(SCHEMA.format(serial="SERIAL PRIMARY KEY"))
+            for table in ("announcements", "notifications"):
+                self.cur.execute(
+                    f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS "
+                    "client_id TEXT")
+                self.cur.execute(
+                    f"CREATE UNIQUE INDEX IF NOT EXISTS {table}_client_id_idx "
+                    f"ON {table}(client_id) WHERE client_id IS NOT NULL")
             self.raw.commit()
         else:
             self.raw = sqlite3.connect(DB_PATH)
             self.raw.row_factory = sqlite3.Row
             self.raw.executescript(
                 SCHEMA.format(serial="INTEGER PRIMARY KEY AUTOINCREMENT"))
+            for table in ("announcements", "notifications"):
+                cols = [r[1] for r in self.raw.execute(
+                    f"PRAGMA table_info({table})")]
+                if "client_id" not in cols:
+                    self.raw.execute(
+                        f"ALTER TABLE {table} ADD COLUMN client_id TEXT")
+                self.raw.execute(
+                    f"CREATE UNIQUE INDEX IF NOT EXISTS {table}_client_id_idx "
+                    f"ON {table}(client_id) WHERE client_id IS NOT NULL")
+            self.raw.commit()
 
     def execute(self, sql, params=()):
         if self.pg:
@@ -231,7 +249,7 @@ def db():
     return Conn()
 
 
-def fcm_send(title, body):
+def fcm_send(title, body, notif_key=""):
     """دفع FCM لموضوع الإعلانات إن ربط، ويرجع True عند الإرسال فعلا."""
     creds_path = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", "")
     creds_json = os.environ.get("FCM_SERVICE_ACCOUNT_JSON", "")
@@ -255,9 +273,14 @@ def fcm_send(title, body):
                   "&assertion=" + assertion).encode(),
             headers={"Content-Type": "application/x-www-form-urlencoded"})
         token = json.load(urllib.request.urlopen(req, timeout=20))["access_token"]
+        # Data-only عمدا: بلا notification payload لا يعرض النظام نسخة
+        # وحده في الخلفية ثم يعرض التطبيق ثانية عند الجلب؛ PushService
+        # يعرض مرة واحدة بمعرف ثابت ويمنع التكرار مع جلب الخادم.
         payload = {"message": {"topic": FCM_TOPIC,
-                               "notification": {"title": title, "body": body},
+                               "android": {"priority": "high",
+                                           "collapse_key": notif_key or "upp"},
                                "data": {"type": "announcement",
+                                        "id": notif_key,
                                         "title": title, "body": body}}}
         req = urllib.request.Request(
             f"https://fcm.googleapis.com/v1/projects/{FCM_PROJECT_ID}/messages:send",
@@ -775,16 +798,60 @@ class Handler(BaseHTTPRequestHandler):
         body = body.strip()[:500]
         if not title and not body:
             return self.reply(400, {"ok": False, "error": "empty"})
-        pushed = fcm_send(title, body)
-        if path.endswith("announcements"):
-            conn.execute("INSERT INTO announcements(title,body,ts) "
-                         "VALUES(?,?,?)", (title, body, int(time.time())))
-        else:
-            conn.execute("INSERT INTO notifications(title,body,pushed,ts) "
-                         "VALUES(?,?,?,?)",
-                         (title, body, 1 if pushed else 0, int(time.time())))
-        conn.commit()
+        client_id = data.get("clientId")
+        if client_id is not None and not (
+                isinstance(client_id, str)
+                and INSTALL_ID_RE.fullmatch(client_id)):
+            return self.reply(400, {"ok": False, "error": "bad_client_id"})
+        table = ("announcements" if path.endswith("announcements")
+                 else "notifications")
+        prefix = "ann-" if table == "announcements" else "srv-"
+        if client_id:
+            row = conn.execute(
+                f"SELECT id FROM {table} WHERE client_id=?",
+                (client_id,)).fetchone()
+            if row:
+                # إعادة نفس الطلب: لا صف جديد ولا دفع FCM ثان.
+                return self.reply(200, {"ok": True, "pushed": False,
+                                        "duplicate": True,
+                                        "id": prefix + str(row["id"]),
+                                        "fcm": bool(FCM_PROJECT_ID)})
+        # الصف أولا حتى يحمل دفع FCM معرفه الثابت نفسه الذي يراه
+        # التطبيق عند جلب /api/notifications، فيعرض مرة واحدة فقط.
+        returning = " RETURNING id" if conn.pg else ""
+        try:
+            if table == "announcements":
+                cur = conn.execute(
+                    "INSERT INTO announcements(title,body,ts,client_id) "
+                    "VALUES(?,?,?,?)" + returning,
+                    (title, body, int(time.time()), client_id))
+            else:
+                cur = conn.execute(
+                    "INSERT INTO notifications(title,body,pushed,ts,client_id) "
+                    "VALUES(?,?,0,?,?)" + returning,
+                    (title, body, int(time.time()), client_id))
+            row_id = cur.fetchone()["id"] if conn.pg else cur.lastrowid
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            if client_id:
+                row = conn.execute(
+                    f"SELECT id FROM {table} WHERE client_id=?",
+                    (client_id,)).fetchone()
+                if row:
+                    return self.reply(200, {"ok": True, "pushed": False,
+                                            "duplicate": True,
+                                            "id": prefix + str(row["id"]),
+                                            "fcm": bool(FCM_PROJECT_ID)})
+            raise
+        notif_key = prefix + str(row_id)
+        pushed = fcm_send(title, body, notif_key)
+        if pushed and table == "notifications":
+            conn.execute("UPDATE notifications SET pushed=1 WHERE id=?",
+                         (row_id,))
+            conn.commit()
         return self.reply(200, {"ok": True, "pushed": pushed,
+                                "id": notif_key,
                                 "fcm": bool(FCM_PROJECT_ID)})
 
     # ------------------------------------------------------------ طرق أخرى

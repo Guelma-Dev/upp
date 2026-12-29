@@ -5389,8 +5389,10 @@ public class MainActivity extends Activity {
                         Toast.LENGTH_LONG).show();
                 return;
             }
+            send.setEnabled(false);
             Stats.sendNotification(this, title.getText().toString().trim(),
                     body.getText().toString().trim(), (r, err) -> {
+                        send.setEnabled(true);
                         if (err != null) {
                             Toast.makeText(this, "تعذر الإرسال",
                                     Toast.LENGTH_LONG).show();

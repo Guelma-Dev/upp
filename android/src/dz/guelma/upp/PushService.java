@@ -32,7 +32,7 @@ public class PushService extends FirebaseMessagingService {
             if (title == null) title = "";
             if (body == null) body = "";
             if (title.isEmpty() && body.isEmpty()) return;
-            Notify.showPush(this, title, body);
+            Notify.showPushOnce(this, data.get("id"), title, body);
         } catch (Throwable ignored) { }
     }
 }
