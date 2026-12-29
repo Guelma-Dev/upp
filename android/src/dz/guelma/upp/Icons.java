@@ -14,7 +14,7 @@ public final class Icons extends View {
             SETTINGS = 11, FILE = 12, LOGOUT = 13, CALENDAR = 14, CLOCK = 15,
             PIN = 16, CHECK = 17, WALLET = 18, BUS = 19, FOOD = 20, PERCENT = 21,
             BUILDING = 22, PEN = 23, BACK = 24, SUN = 25, MOON = 26, FORK = 27,
-            EYE = 28, EYE_OFF = 29, SHIELD = 30, INFO = 31, LOCK = 32;
+            EYE = 28, EYE_OFF = 29, SHIELD = 30, INFO = 31, LOCK = 32, GRAD = 33;
 
     private int kind;
     private final float strokeDp;
@@ -250,6 +250,15 @@ public final class Icons extends View {
                 path.cubicTo(13.9f, 4, 15.5f, 5.6f, 15.5f, 8);
                 path.lineTo(15.5f, 10.5f);
                 cv.drawPoint(12, 15.2f, p);
+                break;
+            case GRAD: // قبعة تخرج (بطاقة البحوث)
+                path.moveTo(12, 4); path.lineTo(2.5f, 8.5f); path.lineTo(12, 13);
+                path.lineTo(21.5f, 8.5f); path.close();
+                path.moveTo(6.5f, 10.8f); path.lineTo(6.5f, 16);
+                path.cubicTo(6.5f, 17.5f, 9, 19, 12, 19);
+                path.cubicTo(15, 19, 17.5f, 17.5f, 17.5f, 16);
+                path.lineTo(17.5f, 10.8f);
+                path.moveTo(21.5f, 8.5f); path.lineTo(21.5f, 14);
                 break;
             default:
                 cv.drawCircle(12, 12, 7, p);

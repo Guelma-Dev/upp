@@ -3416,19 +3416,27 @@ public class MainActivity extends Activity {
         return card;
     }
 
-    /** زر تسجيل الخروج حبة بيضاء كيما الوجبات. */
+    /** بطاقة تسجيل الخروج حمراء كيما اللوكال المعتمد. */
     private LinearLayout logoutPill() {
         LinearLayout pill = new LinearLayout(this);
         pill.setOrientation(LinearLayout.HORIZONTAL);
-        pill.setGravity(Gravity.CENTER);
-        pill.setBackground(Ui.card(Color.WHITE, Ui.BORDER, 999, this));
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setBackground(Ui.card(Color.rgb(217, 45, 32), 0, 20, this));
         pill.setElevation(Ui.dp(this, 1.5f));
-        pill.setPadding(Ui.dp(this, 22), Ui.dp(this, 16), Ui.dp(this, 22), Ui.dp(this, 16));
-        pill.addView(Ui.text(this, "تسجيل الخروج", 16, Ui.bold(this), Ui.INK));
-        Icons icon = new Icons(this, Icons.LOGOUT, Ui.INK, 2f);
-        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22));
-        ip.setMarginStart(Ui.dp(this, 12));
-        pill.addView(icon, ip);
+        pill.setPadding(Ui.dp(this, 18), Ui.dp(this, 14), Ui.dp(this, 18), Ui.dp(this, 14));
+        FrameLayout box = new FrameLayout(this);
+        box.setBackground(Ui.card(Color.argb(41, 255, 255, 255), 0, 999, this));
+        Icons icon = new Icons(this, Icons.LOGOUT, Color.WHITE, 2f);
+        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(Ui.dp(this, 20), Ui.dp(this, 20));
+        ip.gravity = Gravity.CENTER;
+        box.addView(icon, ip);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(Ui.dp(this, 38), Ui.dp(this, 38));
+        bp.setMarginEnd(Ui.dp(this, 12));
+        pill.addView(box, bp);
+        pill.addView(Ui.text(this, "تسجيل الخروج", 17, Ui.bold(this), Color.WHITE),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Icons chev = new Icons(this, Icons.CHEV, Color.argb(166, 255, 255, 255), 2.2f);
+        pill.addView(chev, new LinearLayout.LayoutParams(Ui.dp(this, 18), Ui.dp(this, 18)));
         pill.setOnClickListener(v -> {
             Session.logout(this);
             startActivity(new Intent(this, LoginActivity.class));
@@ -3440,6 +3448,116 @@ public class MainActivity extends Activity {
         pp.topMargin = Ui.dp(this, 18);
         pill.setLayoutParams(pp);
         return pill;
+    }
+
+    /** لوغو تلغرام مرسوم: دائرة زرقاء وطائرة ورقية بيضاء. */
+    private View telegramLogo() {
+        return new View(this) {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+            @Override protected void onDraw(Canvas cv) {
+                float s = Math.min(getWidth(), getHeight()) / 48f;
+                cv.scale(s, s);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(Color.rgb(34, 158, 217));
+                cv.drawCircle(24, 24, 24, paint);
+                android.graphics.Path plane = new android.graphics.Path();
+                plane.moveTo(35.6f, 12.4f);
+                plane.lineTo(11.9f, 21.2f);
+                plane.cubicTo(11f, 21.54f, 11.03f, 22.8f, 11.95f, 23.1f);
+                plane.lineTo(17.9f, 24.97f);
+                plane.lineTo(20.2f, 32.09f);
+                plane.cubicTo(20.48f, 32.94f, 21.55f, 33.19f, 22.2f, 32.54f);
+                plane.lineTo(25.32f, 29.48f);
+                plane.lineTo(30.9f, 33.58f);
+                plane.cubicTo(31.65f, 34.13f, 32.75f, 33.78f, 32.95f, 32.88f);
+                plane.lineTo(36.37f, 15.26f);
+                plane.cubicTo(36.59f, 14.11f, 35.47f, 13.24f, 34.5f, 13.5f);
+                plane.close();
+                paint.setColor(Color.WHITE);
+                cv.drawPath(plane, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(1.7f);
+                paint.setStrokeCap(Paint.Cap.ROUND);
+                paint.setColor(Color.rgb(34, 158, 217));
+                cv.drawLine(18.3f, 24.9f, 31.6f, 16.1f, paint);
+            }
+        };
+    }
+
+    /** بطاقة البحوث الجامعية تحت تسجيل الخروج، كيما اللوكال المعتمد. */
+    private LinearLayout researchPromoCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Ui.card(Color.WHITE, Ui.BORDER, 24, this));
+        card.setElevation(Ui.dp(this, 1.5f));
+        card.setPadding(Ui.dp(this, 18), Ui.dp(this, 20), Ui.dp(this, 18), Ui.dp(this, 16));
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        FrameLayout badge = new FrameLayout(this);
+        badge.setBackground(Ui.card(Ui.INK, 0, 14, this));
+        Icons grad = new Icons(this, Icons.GRAD, Color.WHITE, 1.8f);
+        FrameLayout.LayoutParams gp = new FrameLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24));
+        gp.gravity = Gravity.CENTER;
+        badge.addView(grad, gp);
+        LinearLayout.LayoutParams bpp = new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44));
+        bpp.setMarginEnd(Ui.dp(this, 13));
+        head.addView(badge, bpp);
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        TextView title = Ui.text(this, "خصك بحث جامعي / مذكرة تخرج\nفيش تيدي؟",
+                18.5f, Ui.bold(this), Ui.INK);
+        title.setLineSpacing(0, 1.35f);
+        tx.addView(title);
+        TextView call = Ui.text(this, "تواصل معايا", 15, Ui.bold(this),
+                Color.rgb(111, 106, 94));
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cp.topMargin = Ui.dp(this, 3);
+        tx.addView(call, cp);
+        head.addView(tx, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(head);
+
+        LinearLayout tg = new LinearLayout(this);
+        tg.setOrientation(LinearLayout.HORIZONTAL);
+        tg.setGravity(Gravity.CENTER_VERTICAL);
+        tg.setBackground(Ui.card(Color.rgb(234, 245, 252), 0, 16, this));
+        tg.setPadding(Ui.dp(this, 14), Ui.dp(this, 11), Ui.dp(this, 14), Ui.dp(this, 11));
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tp.topMargin = Ui.dp(this, 16);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 42), Ui.dp(this, 42));
+        lp.setMarginEnd(Ui.dp(this, 12));
+        tg.addView(telegramLogo(), lp);
+        LinearLayout ttx = new LinearLayout(this);
+        ttx.setOrientation(LinearLayout.VERTICAL);
+        ttx.addView(Ui.text(this, "تلغرام", 12.5f, Ui.med(this), Color.rgb(91, 122, 143)));
+        TextView user = Ui.text(this, "@vmw23", 17.5f, Ui.bold(this), Ui.INK);
+        user.setTextDirection(View.TEXT_DIRECTION_LTR);
+        user.setGravity(Gravity.START);
+        ttx.addView(user);
+        tg.addView(ttx, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Icons chev = new Icons(this, Icons.CHEV, Color.rgb(34, 158, 217), 2.4f);
+        tg.addView(chev, new LinearLayout.LayoutParams(Ui.dp(this, 18), Ui.dp(this, 18)));
+        tg.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://t.me/vmw23")));
+            } catch (Exception e) {
+                Toast.makeText(this, "تعذر فتح تلغرام", Toast.LENGTH_SHORT).show();
+            }
+        });
+        Ui.press(tg);
+        card.addView(tg, tp);
+
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        pp.topMargin = Ui.dp(this, 12);
+        card.setLayoutParams(pp);
+        return card;
     }
 
     private View privacyBody() {
@@ -3512,6 +3630,7 @@ public class MainActivity extends Activity {
         vp.topMargin = Ui.dp(this, 18);
         col.addView(versionCard(), vp);
         col.addView(logoutPill());
+        col.addView(researchPromoCard());
         return scroll;
     }
 

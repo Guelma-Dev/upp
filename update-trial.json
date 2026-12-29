@@ -1,9 +1,9 @@
 {
-  "versionCode": 46,
-  "versionName": "0.9.25",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.25-cdc424f5.apk",
+  "versionCode": 47,
+  "versionName": "0.9.26",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.26-11cf123c.apk",
   "size": 2519921,
-  "sha256": "cdc424f533efccdd41a3ac5077d70f50cb8f689f3be7bad3b2e93532a7a52b81",
+  "sha256": "11cf123cbf354e61f986ce8db8b8b8c4f2bf120b875cd5a569785335a4c1c69b",
   "mandatory": false,
-  "notes": "عارض سكريبد داخل التطبيق"
+  "notes": "بطاقة البحوث الجامعية في حسابي"
 }
