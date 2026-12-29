@@ -74,11 +74,11 @@ public final class Campus {
         return u;
     }
 
-    /** دخول صريح برقم وكلمة سر جامعتي. يرجع student_id أو فارغا مع سبب محفوظ. */
+    /** دخول صريح برقم وكلمة سر PMS. يرجع student_id أو فارغا مع سبب محفوظ. */
     public static String pmsLoginWith(Context c, String user, String pass, boolean save) {
         String u = pmsUsername(user);
         if (u.isEmpty() || pass == null || pass.isEmpty()) {
-            setPmsError(c, "أدخل رقم التسجيل وكلمة سر جامعتي");
+            setPmsError(c, "أدخل رقم التسجيل وكلمة سر PMS");
             return "";
         }
         Net.Result r = null;
@@ -97,7 +97,7 @@ public final class Campus {
             return "";
         }
         if (r.code != 200) {
-            setPmsError(c, "خادم جامعتي رد بخطأ " + r.code + "، حاول لاحقا");
+            setPmsError(c, "خادم PMS رد بخطأ " + r.code + "، حاول لاحقا");
             return "";
         }
         JSONObject j = r.json();
@@ -117,15 +117,15 @@ public final class Campus {
     /** سبب شبكي دقيق بدل «تعذر» العامة. */
     static String netReason(Exception e) {
         if (e instanceof java.net.SocketTimeoutException)
-            return "خادم جامعتي بطيء: انتهت المهلة، أعد المحاولة";
+            return "خادم PMS بطيء: انتهت المهلة، أعد المحاولة";
         if (e instanceof java.net.UnknownHostException)
-            return "تعذر إيجاد خادم جامعتي (DNS)، تحقق من الاتصال";
+            return "تعذر إيجاد خادم PMS (DNS)، تحقق من الاتصال";
         if (e instanceof javax.net.ssl.SSLException)
-            return "مشكلة شهادة/تشفير مع خادم جامعتي: " + e.getClass().getSimpleName();
+            return "مشكلة شهادة/تشفير مع خادم PMS: " + e.getClass().getSimpleName();
         if (e instanceof java.net.ConnectException)
-            return "رفض خادم جامعتي الاتصال، حاول لاحقا";
+            return "رفض خادم PMS الاتصال، حاول لاحقا";
         String name = e == null ? "?" : e.getClass().getSimpleName();
-        return "تعذر الوصول إلى خادم جامعتي (" + name + ")، حاول لاحقا";
+        return "تعذر الوصول إلى خادم PMS (" + name + ")، حاول لاحقا";
     }
 
     /**
@@ -143,7 +143,7 @@ public final class Campus {
         }
         String[] vault = Session.readVault(c);
         if (vault == null) {
-            if (pms == null) setPmsError(c, "اربط جامعتي بكلمة سرها لعرض بياناتها");
+            if (pms == null) setPmsError(c, "اربط PMS بكلمة سره لعرض بياناته");
             return "";
         }
         return pmsLoginWith(c, vault[0], vault[1], false);
@@ -190,7 +190,7 @@ public final class Campus {
             String sid2 = pmsLogin(c);
             if (!sid2.isEmpty() && fetchPmsAll(c, sid2) == 0
                     && pmsError(c).isEmpty())
-                setPmsError(c, "دخلنا جامعتي بصح خادمها ما ردش ببيانات، حاول لاحقا");
+                setPmsError(c, "دخلنا PMS بصح خادمه ما ردش ببيانات، حاول لاحقا");
         }
         Store.fetchAbs(c, "facultyRss", "https://fsecg.univ-guelma.dz/ar/rss.xml");
         Store.fetchAbs(c, "facultyFac",

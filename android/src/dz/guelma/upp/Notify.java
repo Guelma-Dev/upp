@@ -28,7 +28,7 @@ final class Notify {
         if (nm == null) return;
         if (nm.getNotificationChannel(CHANNEL) == null)
             nm.createNotificationChannel(new NotificationChannel(CHANNEL,
-                    "تنبيهات جامعتي", NotificationManager.IMPORTANCE_DEFAULT));
+                    "تنبيهات PMS", NotificationManager.IMPORTANCE_DEFAULT));
         if (nm.getNotificationChannel(CH_ANN) == null)
             nm.createNotificationChannel(new NotificationChannel(CH_ANN,
                     "الإعلانات", NotificationManager.IMPORTANCE_DEFAULT));
@@ -153,7 +153,7 @@ final class Notify {
         Notification n = new Notification.Builder(c, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle(fresh == 1 && !freshTitle.isEmpty()
-                        ? freshTitle : "تنبيهات جديدة في جامعتي")
+                        ? freshTitle : "تنبيهات جديدة في PMS")
                 .setContentText(fresh == 1 ? "تنبيه جديد" : fresh + " تنبيهات جديدة")
                 .setContentIntent(pi)
                 .setAutoCancel(true)

@@ -1113,7 +1113,8 @@ public class MainActivity extends Activity {
             JSONObject o = rows.optJSONObject(i);
             if (o != null && !deleted.contains(notifId(o)) && !notifRead(o, read)) n++;
         }
-        return n + Notify.serverUnseen(this);
+        return n + Notify.serverUnseen(this)
+                + notifLocalSet("portal_unread_").size();
     }
 
     /** إشعارات المسؤول من الخادم: الجديد إشعار محلي وشارة عند الجلب. */
@@ -1529,7 +1530,7 @@ public class MainActivity extends Activity {
                 new int[]{Icons.GRID, Icons.LAYERS, Icons.CALC, Icons.BOOK,
                         Icons.FOOD, Icons.BUS, Icons.CALENDAR, Icons.BUILDING},
                 new String[]{"الخدمات", "المواد", "الحاسبة", "المكتبة",
-                        "الوجبات", "النقل", "الامتحانات", "جامعتي"},
+                        "الوجبات", "النقل", "الامتحانات", "PMS"},
                 new View.OnClickListener[]{
                         v -> subScreen("الخدمات", servicesBody()),
                         v -> subScreen("المواد والمعاملات", subjectsBody()),
@@ -1539,7 +1540,7 @@ public class MainActivity extends Activity {
                         v -> subScreen("النقل الحي", transportBody()),
                         v -> subScreen("الامتحانات",
                                 genericBody("examplan", "لا رزنامة امتحانات منشورة")),
-                        v -> subScreen("جامعتي، قالمة", campusBody())});
+                        v -> subScreen("PMS", campusBody())});
 
         if (exam != null && !examInHero) {
             sectionIcon(col, Icons.CALENDAR, "الامتحان القادم", "");
@@ -1645,8 +1646,8 @@ public class MainActivity extends Activity {
                 .setOnClickListener(v -> subScreen("الامتحانات", genericBody("examplan", "لا رزنامة امتحانات منشورة")));
         addRow(b, Icons.PERCENT, "النسب المئوية للمقاييس", "", "", false)
                 .setOnClickListener(v -> subScreen("النسب المئوية", percentBody()));
-        addRow(b, Icons.BUILDING, "جامعتي، قالمة", "", "", true)
-                .setOnClickListener(v -> subScreen("جامعتي، قالمة", campusBody()));
+        addRow(b, Icons.BUILDING, "PMS", "", "", true)
+                .setOnClickListener(v -> subScreen("PMS", campusBody()));
         col.addView(b);
         section(col, "الملف الجامعي", "");
         LinearLayout c = whiteCard();
@@ -4455,8 +4456,10 @@ public class MainActivity extends Activity {
                 pmsDefenseBody()));
         int nc = notifCount();
         LinearLayout notif = qaTile(Icons.BELL, "تنبيهاتي", nc > 0 ? String.valueOf(nc) : "");
-        notif.setOnClickListener(v -> subScreen("تنبيهاتي",
-                notificationsBody()));
+        notif.setOnClickListener(v -> {
+            notifTab = 1;
+            subScreen("تنبيهاتي", notificationsBody());
+        });
         grid2(col, def, notif, 12);
         LinearLayout mine = qaWide(Icons.CARD, "ملفي", "");
         mine.setOnClickListener(v -> subScreen("ملفي",
@@ -4475,7 +4478,7 @@ public class MainActivity extends Activity {
         card.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 14));
         String err = Campus.pmsError(this);
         TextView t = Ui.text(this,
-                err.isEmpty() ? "اربط جامعتي: نفس حساب بروغرس، والرقم يتحول تلقائيا" : err,
+                err.isEmpty() ? "اربط PMS: نفس حساب بروغرس، والرقم يتحول تلقائيا" : err,
                 13.5f, Ui.bold(this), Ui.MUTED);
         t.setGravity(Gravity.CENTER);
         card.addView(t);
@@ -4491,7 +4494,7 @@ public class MainActivity extends Activity {
         up.topMargin = Ui.dp(this, 12);
         card.addView(user, up);
         EditText pass = new EditText(this);
-        pass.setHint("كلمة سر جامعتي");
+        pass.setHint("كلمة سر PMS");
         pass.setInputType(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         pass.setTypeface(Ui.med(this));
@@ -4518,7 +4521,7 @@ public class MainActivity extends Activity {
         });
         passRow.addView(eye, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
         card.addView(passRow, up);
-        TextView btn = Ui.text(this, "ربط جامعتي", 14.5f, Ui.bold(this), Color.WHITE);
+        TextView btn = Ui.text(this, "ربط PMS", 14.5f, Ui.bold(this), Color.WHITE);
         btn.setGravity(Gravity.CENTER);
         btn.setBackground(Ui.card(Ui.INK, 0, 999, this));
         btn.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
@@ -4531,7 +4534,7 @@ public class MainActivity extends Activity {
             String u = user.getText().toString().trim();
             String pw = pass.getText().toString();
             if (u.isEmpty() || pw.isEmpty()) {
-                Toast.makeText(this, "أدخل رقم التسجيل وكلمة سر جامعتي",
+                Toast.makeText(this, "أدخل رقم التسجيل وكلمة سر PMS",
                         Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -4541,9 +4544,9 @@ public class MainActivity extends Activity {
                 boolean ok = Campus.pmsLink(this, u, pw);
                 runOnUiThread(() -> {
                     if (isFinishing()) return;
-                    if (ok) subScreen("جامعتي، قالمة", campusBody());
+                    if (ok) subScreen("PMS", campusBody());
                     else {
-                        btn.setText("ربط جامعتي");
+                        btn.setText("ربط PMS");
                         btn.setEnabled(true);
                         String e = Campus.pmsError(this);
                         t.setText(e.isEmpty() ? "رفض الدخول" : e);
@@ -4694,10 +4697,21 @@ public class MainActivity extends Activity {
     // contenu_json = "Salle: H2.6 (normal)"، والعرض القديم كان يطبع
     // الحقول كما هي بلا ترجمة ولا تصنيف ولا مقروء/حذف. الرسمي يصنف
     // ويعرض بالعربي. دروك: تصنيف وترجمة مقياس وجملة عربية مفهومة.
+    private int notifTab = 0;
+
+    /** الإشعارات بتبويبين منفصلين بلا خلط: بوابة الطالب / PMS. */
     private View notificationsBody() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        fillNotifications(col);
+        fillNotifications(col, true);
+        return col;
+    }
+
+    /** إشعارات PMS وحدها بلا تبويبات (قسم المسؤول). */
+    private View pmsNotificationsBody() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        fillNotifications(col, false);
         return col;
     }
 
@@ -4718,32 +4732,156 @@ public class MainActivity extends Activity {
                 + Store.pick(o, "created_at", "date", "date_creation");
     }
 
-    private void fillNotifications(LinearLayout col) {
+    private void fillNotifications(LinearLayout col, boolean tabbed) {
         col.removeAllViews();
-        Notify.clearServerUnseen(this);
-        LinearLayout srvBox = new LinearLayout(this);
-        srvBox.setOrientation(LinearLayout.VERTICAL);
-        col.addView(srvBox);
+        if (tabbed) {
+            // تبويبان كيما النقاط: كشف النقاط / التقويم
+            LinearLayout tabs = new LinearLayout(this);
+            tabs.setOrientation(LinearLayout.HORIZONTAL);
+            tabs.setBackground(Ui.card(Ui.BEIGE, 0, 999, this));
+            tabs.setPadding(Ui.dp(this, 4), Ui.dp(this, 4),
+                    Ui.dp(this, 4), Ui.dp(this, 4));
+            if (notifTab > 1) notifTab = 0;
+            String[] tabNames = {"بوابة الطالب", "PMS"};
+            for (int t = 0; t < tabNames.length; t++) {
+                final int tab = t;
+                TextView tv = chip(tabNames[t], notifTab == t);
+                tv.setPadding(Ui.dp(this, 8), Ui.dp(this, 8),
+                        Ui.dp(this, 8), Ui.dp(this, 8));
+                tv.setOnClickListener(v -> {
+                    notifTab = tab;
+                    fillNotifications(col, true);
+                });
+                tabs.addView(tv, new LinearLayout.LayoutParams(0,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            }
+            LinearLayout.LayoutParams tabsP = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            tabsP.topMargin = Ui.dp(this, 12);
+            col.addView(tabs, tabsP);
+        }
+        if (!tabbed || notifTab == 1) fillPmsNotifications(col, tabbed);
+        else fillPortalNotifications(col);
+    }
+
+    /** شريط إجراءات تبويب: تعليم الكل كمقروءة + حذف الكل. */
+    private LinearLayout notifActions(Runnable readAll, Runnable delAll) {
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        TextView ra = chip("تعليم الكل كمقروءة", true);
+        ra.setOnClickListener(v -> readAll.run());
+        actions.addView(ra);
+        TextView da = chip("حذف الكل", false);
+        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        dp.setMarginStart(Ui.dp(this, 8));
+        da.setOnClickListener(v -> delAll.run());
+        actions.addView(da, dp);
+        return actions;
+    }
+
+    private static String portalNotifId(JSONObject o) {
+        long id = o.optLong("id");
+        if (id > 0) return "srv-" + id;
+        return o.optString("title") + "|" + o.optLong("ts");
+    }
+
+    /** تبويب بوابة الطالب: إشعارات الخادم وحدها، مقروء/حذف محليان. */
+    private void fillPortalNotifications(LinearLayout col) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        col.addView(box);
+        section(box, "إشعارات بوابة الطالب", "");
+        emptySmall(box, "جاري الجلب");
         Stats.fetchNotifications(this, (r, err) -> {
-            JSONArray rows = r == null ? null : r.optJSONArray("notifications");
-            if (err != null || rows == null || rows.length() == 0) return;
-            Notify.scanServer(this, rows);
+            if (box.getParent() == null) return;
+            JSONArray all = r == null ? null : r.optJSONArray("notifications");
+            box.removeAllViews();
+            if (err != null || all == null) {
+                section(box, "إشعارات بوابة الطالب", "");
+                emptySmall(box, "لا إشعارات");
+                return;
+            }
+            Notify.scanServer(this, all);
             Notify.clearServerUnseen(this);
-            section(srvBox, "إشعارات بوابة الطالب", "");
-            for (int i = 0; i < rows.length(); i++) {
-                JSONObject o = rows.optJSONObject(i);
-                if (o == null) continue;
+            final java.util.Set<String> read = notifLocalSet("read_portal_notifs_");
+            final java.util.Set<String> deleted =
+                    notifLocalSet("deleted_portal_notifs_");
+            // أول جلب: الموجود كان يظهر مقروءا قبل الفصل، يبقى مقروءا
+            if (!getSharedPreferences("upp_notify", MODE_PRIVATE)
+                    .getBoolean("portal_seeded", false)) {
+                for (int i = 0; i < all.length(); i++) {
+                    JSONObject o = all.optJSONObject(i);
+                    if (o != null) read.add(portalNotifId(o));
+                }
+                notifLocalSave("read_portal_notifs_", read);
+                getSharedPreferences("upp_notify", MODE_PRIVATE).edit()
+                        .putBoolean("portal_seeded", true).apply();
+            }
+            final java.util.List<JSONObject> rows = new ArrayList<>();
+            for (int i = 0; i < all.length(); i++) {
+                JSONObject o = all.optJSONObject(i);
+                if (o != null && !deleted.contains(portalNotifId(o))) rows.add(o);
+            }
+            rows.sort((a, b) -> Long.compare(b.optLong("ts"), a.optLong("ts")));
+            final java.util.Set<String> unreadIds = new java.util.HashSet<>();
+            for (JSONObject o : rows)
+                if (!read.contains(portalNotifId(o))) unreadIds.add(portalNotifId(o));
+            notifLocalSave("portal_unread_", unreadIds);
+            section(box, "إشعارات بوابة الطالب",
+                    rows.isEmpty() ? "" : unreadIds.isEmpty()
+                            ? "الكل مقروء" : unreadIds.size() + " غير مقروء");
+            if (rows.isEmpty()) {
+                emptySmall(box, "لا إشعارات");
+                return;
+            }
+            box.addView(notifActions(
+                    () -> {
+                        for (JSONObject o : rows) read.add(portalNotifId(o));
+                        notifLocalSave("read_portal_notifs_", read);
+                        notifLocalSave("portal_unread_", new java.util.HashSet<>());
+                        fillNotifications(col, true);
+                    },
+                    () -> {
+                        for (JSONObject o : rows) deleted.add(portalNotifId(o));
+                        notifLocalSave("deleted_portal_notifs_", deleted);
+                        notifLocalSave("portal_unread_", new java.util.HashSet<>());
+                        fillNotifications(col, true);
+                    }));
+            for (JSONObject o : rows) {
+                String id = portalNotifId(o);
+                boolean isRead = read.contains(id);
                 String when = new SimpleDateFormat("yyyy-MM-dd HH:mm",
                         Locale.US).format(new java.util.Date(o.optLong("ts") * 1000L));
-                srvBox.addView(notifCard("إعلان",
+                box.addView(notifCard("إعلان",
                         o.optString("title").isEmpty() ? "إشعار" : o.optString("title"),
-                        "بوابة الطالب", o.optString("body"), when, true, null, null));
+                        "بوابة الطالب", o.optString("body"), when, isRead,
+                        () -> {
+                            read.add(id);
+                            notifLocalSave("read_portal_notifs_", read);
+                            unreadIds.remove(id);
+                            notifLocalSave("portal_unread_", unreadIds);
+                            fillNotifications(col, true);
+                        },
+                        () -> {
+                            deleted.add(id);
+                            notifLocalSave("deleted_portal_notifs_", deleted);
+                            unreadIds.remove(id);
+                            notifLocalSave("portal_unread_", unreadIds);
+                            fillNotifications(col, true);
+                        }));
             }
         });
+    }
+
+    /** تبويب PMS: إشعارات PMS وحدها، بالعربي مصنفة كيما 0.9.18. */
+    private void fillPmsNotifications(LinearLayout col, boolean tabbed) {
         JSONArray notifs = Campus.pmsRows(this, "get_all_notifications");
-        java.util.Set<String> read = notifLocalSet("read_notifs_");
-        java.util.Set<String> deleted = notifLocalSet("deleted_notifs_");
-        java.util.List<JSONObject> rows = new ArrayList<>();
+        final java.util.Set<String> read = notifLocalSet("read_notifs_");
+        final java.util.Set<String> deleted = notifLocalSet("deleted_notifs_");
+        final java.util.List<JSONObject> rows = new ArrayList<>();
         for (int i = 0; i < notifs.length(); i++) {
             JSONObject o = notifs.optJSONObject(i);
             if (o != null && !deleted.contains(notifId(o))) rows.add(o);
@@ -4752,38 +4890,30 @@ public class MainActivity extends Activity {
                 .compareTo(Store.pick(a, "created_at", "date", "date_creation")));
         int unread = 0;
         for (JSONObject o : rows) if (!notifRead(o, read)) unread++;
-        section(col, "إشعارات جامعتي",
+        section(col, "إشعارات PMS",
                 rows.isEmpty() ? "" : unread > 0 ? unread + " غير مقروء" : "الكل مقروء");
         if (rows.isEmpty()) {
             emptySmall(col, refreshing ? "جاري الجلب" : "لا إشعارات");
             return;
         }
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        TextView readAll = chip("تعليم الكل كمقروءة", true);
-        readAll.setOnClickListener(v -> {
-            for (JSONObject o : rows) read.add(notifId(o));
-            notifLocalSave("read_notifs_", read);
-            new Thread(() -> Campus.pmsNotificationAction(this, "read_all", null)).start();
-            fillNotifications(col);
-        });
-        actions.addView(readAll);
-        TextView delAll = chip("حذف الكل", false);
-        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        dp.setMarginStart(Ui.dp(this, 8));
-        delAll.setOnClickListener(v -> {
-            for (JSONObject o : rows) deleted.add(notifId(o));
-            notifLocalSave("deleted_notifs_", deleted);
-            for (JSONObject o : rows) {
-                String id = Store.pick(o, "id", "id_notif", "notification_id");
-                if (!id.isEmpty()) new Thread(() ->
-                        Campus.pmsNotificationAction(this, "delete", id)).start();
-            }
-            fillNotifications(col);
-        });
-        actions.addView(delAll, dp);
-        col.addView(actions);
+        col.addView(notifActions(
+                () -> {
+                    for (JSONObject o : rows) read.add(notifId(o));
+                    notifLocalSave("read_notifs_", read);
+                    new Thread(() -> Campus.pmsNotificationAction(
+                            this, "read_all", null)).start();
+                    fillNotifications(col, tabbed);
+                },
+                () -> {
+                    for (JSONObject o : rows) deleted.add(notifId(o));
+                    notifLocalSave("deleted_notifs_", deleted);
+                    for (JSONObject o : rows) {
+                        String id = Store.pick(o, "id", "id_notif", "notification_id");
+                        if (!id.isEmpty()) new Thread(() ->
+                                Campus.pmsNotificationAction(this, "delete", id)).start();
+                    }
+                    fillNotifications(col, tabbed);
+                }));
         java.util.Map<String, String> frAr = frArMap();
         for (JSONObject o : rows) {
             String[] n = notifText(o, frAr);
@@ -4796,7 +4926,7 @@ public class MainActivity extends Activity {
                         String nid = Store.pick(o, "id", "id_notif", "notification_id");
                         if (!nid.isEmpty()) new Thread(() ->
                                 Campus.pmsNotificationAction(this, "read_single", nid)).start();
-                        fillNotifications(col);
+                        fillNotifications(col, tabbed);
                     },
                     () -> {
                         deleted.add(id);
@@ -4804,7 +4934,7 @@ public class MainActivity extends Activity {
                         String nid = Store.pick(o, "id", "id_notif", "notification_id");
                         if (!nid.isEmpty()) new Thread(() ->
                                 Campus.pmsNotificationAction(this, "delete", nid)).start();
-                        fillNotifications(col);
+                        fillNotifications(col, tabbed);
                     }));
         }
     }
@@ -5917,8 +6047,8 @@ public class MainActivity extends Activity {
         box.addView(send);
         col.addView(box);
         adminHistory(col);
-        section(col, "تنبيهات جامعتي", "");
-        col.addView(notificationsBody());
+        section(col, "تنبيهات PMS", "");
+        col.addView(pmsNotificationsBody());
     }
 
     private void pickSchedule(LinearLayout col) {
@@ -6413,8 +6543,8 @@ public class MainActivity extends Activity {
                 .setOnClickListener(v -> subScreen("تجديد الإقامة", renewBody()));
         addRow(list, Icons.FILE, "وصل التسجيل", "", "", false)
                 .setOnClickListener(v -> openUrl(Services.quittanceUrl(this)));
-        addRow(list, Icons.BUILDING, "جامعتي، قالمة", "", "", false)
-                .setOnClickListener(v -> subScreen("جامعتي، قالمة", campusBody()));
+        addRow(list, Icons.BUILDING, "PMS", "", "", false)
+                .setOnClickListener(v -> subScreen("PMS", campusBody()));
         addRow(list, Icons.FOOD, "الوجبات", "", "", true)
                 .setOnClickListener(v -> subScreen("الوجبات", mealsBody()));
         col.addView(list);

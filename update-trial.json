@@ -1,9 +1,9 @@
 {
-  "versionCode": 39,
-  "versionName": "0.9.18",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.18-45cb33c8.apk",
-  "size": 2503537,
-  "sha256": "45cb33c8962384793901864f2fcfe546edde9c220b8860f58d5701cd81cf64a5",
+  "versionCode": 40,
+  "versionName": "0.9.19",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.19-f5870415.apk",
+  "size": 2507633,
+  "sha256": "f587041573756864fd1d2e940f64dc0c4485c031742ef976b3b63cbe2e17c986",
   "mandatory": false,
-  "notes": "إشعارات جامعتي بالعربي مصنفة ومفهومة"
+  "notes": "فصل إشعارات بوابة الطالب عن PMS واسم PMS"
 }
