@@ -1104,8 +1104,16 @@ public class MainActivity extends Activity {
     }
 
     private int notifCount() {
-        return Campus.pmsRows(this, "get_all_notifications").length()
-                + Notify.serverUnseen(this);
+        // الشارة لغير المقروء وغير المحذوف برك، كيما الرسمي
+        JSONArray rows = Campus.pmsRows(this, "get_all_notifications");
+        java.util.Set<String> read = notifLocalSet("read_notifs_");
+        java.util.Set<String> deleted = notifLocalSet("deleted_notifs_");
+        int n = 0;
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject o = rows.optJSONObject(i);
+            if (o != null && !deleted.contains(notifId(o)) && !notifRead(o, read)) n++;
+        }
+        return n + Notify.serverUnseen(this);
     }
 
     /** إشعارات المسؤول من الخادم: الجديد إشعار محلي وشارة عند الجلب. */
@@ -1765,6 +1773,9 @@ public class MainActivity extends Activity {
             {"microeconomie 2", "اقتصاد جزئي 2"},
             {"microeconomie", "اقتصاد جزئي"},
             {"finances publiques", "مالية عمومية"},
+            {"finance publique", "مالية عمومية"},
+            {"anglais d'economie generale", "الإنجليزية الاقتصادية العامة"},
+            {"anglais d economie generale", "الإنجليزية الاقتصادية العامة"},
             {"finance d'entreprise", "مالية المؤسسة"},
             {"gestion financiere", "تسيير مالي"},
             {"analyse financiere", "تحليل مالي"},
@@ -4678,9 +4689,37 @@ public class MainActivity extends Activity {
     }
 
     // ================= الإشعارات =================
+    // سبب الخام الفرنسي (لقطة محمد 2026-12-29): PMS يرسل إشعارات
+    // امتحانات آلية عنوانها في titleAr نفسه اسم مقياس فرنسي ونصها
+    // contenu_json = "Salle: H2.6 (normal)"، والعرض القديم كان يطبع
+    // الحقول كما هي بلا ترجمة ولا تصنيف ولا مقروء/حذف. الرسمي يصنف
+    // ويعرض بالعربي. دروك: تصنيف وترجمة مقياس وجملة عربية مفهومة.
     private View notificationsBody() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
+        fillNotifications(col);
+        return col;
+    }
+
+    private java.util.Set<String> notifLocalSet(String key) {
+        return new java.util.HashSet<>(getSharedPreferences("upp_notify",
+                MODE_PRIVATE).getStringSet(key, new java.util.HashSet<>()));
+    }
+
+    private void notifLocalSave(String key, java.util.Set<String> set) {
+        getSharedPreferences("upp_notify", MODE_PRIVATE).edit()
+                .putStringSet(key, set).apply();
+    }
+
+    private static String notifId(JSONObject o) {
+        String id = Store.pick(o, "id", "id_notif", "notification_id");
+        if (!id.isEmpty()) return id;
+        return Store.pick(o, "titleAr", "titre", "title") + "|"
+                + Store.pick(o, "created_at", "date", "date_creation");
+    }
+
+    private void fillNotifications(LinearLayout col) {
+        col.removeAllViews();
         Notify.clearServerUnseen(this);
         LinearLayout srvBox = new LinearLayout(this);
         srvBox.setOrientation(LinearLayout.VERTICAL);
@@ -4691,48 +4730,189 @@ public class MainActivity extends Activity {
             Notify.scanServer(this, rows);
             Notify.clearServerUnseen(this);
             section(srvBox, "إشعارات بوابة الطالب", "");
-            LinearLayout list = whiteCard();
             for (int i = 0; i < rows.length(); i++) {
                 JSONObject o = rows.optJSONObject(i);
                 if (o == null) continue;
-                if (i > 0) divider(list);
                 String when = new SimpleDateFormat("yyyy-MM-dd HH:mm",
                         Locale.US).format(new java.util.Date(o.optLong("ts") * 1000L));
-                addRow(list, Icons.BELL,
+                srvBox.addView(notifCard("إعلان",
                         o.optString("title").isEmpty() ? "إشعار" : o.optString("title"),
-                        o.optString("body") + " · " + when, "", true);
+                        "بوابة الطالب", o.optString("body"), when, true, null, null));
             }
-            srvBox.addView(list);
         });
         JSONArray notifs = Campus.pmsRows(this, "get_all_notifications");
-        section(col, "إشعارات جامعتي", notifs.length() > 0 ? String.valueOf(notifs.length()) : "");
-        if (notifs.length() == 0) {
-            emptySmall(col, refreshing ? "جاري الجلب" : "لا إشعارات");
-        } else {
-            LinearLayout list = whiteCard();
-            int shown = 0;
-            for (int i = 0; i < notifs.length(); i++) {
-                JSONObject o = notifs.optJSONObject(i);
-                if (o == null) continue;
-                String title = Store.pick(o, "titleAr", "titre", "title", "sujet", "objet", "type");
-                String body = cleanVal(Store.pick(o, "contenu_json", "content", "message",
-                        "contenu", "texte", "description", "body"));
-                String sender = Store.pick(o, "senderAr", "sender");
-                if (!sender.isEmpty())
-                    body = body.isEmpty() ? sender : sender + " · " + body;
-                String date = cleanVal(Store.pick(o, "date", "created_at",
-                        "date_creation", "dateEnvoi"));
-                if (title.isEmpty() && body.isEmpty()) continue;
-                if (shown > 0) divider(list);
-                String meta = body;
-                if (!date.isEmpty()) meta = meta.isEmpty() ? date : meta + " · " + date;
-                addRow(list, Icons.BELL, title.isEmpty() ? "إشعار" : title, meta, "", true);
-                shown++;
-            }
-            if (shown == 0) addRow(list, Icons.BELL, "لا إشعارات", "", "", true);
-            col.addView(list);
+        java.util.Set<String> read = notifLocalSet("read_notifs_");
+        java.util.Set<String> deleted = notifLocalSet("deleted_notifs_");
+        java.util.List<JSONObject> rows = new ArrayList<>();
+        for (int i = 0; i < notifs.length(); i++) {
+            JSONObject o = notifs.optJSONObject(i);
+            if (o != null && !deleted.contains(notifId(o))) rows.add(o);
         }
-        return col;
+        rows.sort((a, b) -> Store.pick(b, "created_at", "date", "date_creation")
+                .compareTo(Store.pick(a, "created_at", "date", "date_creation")));
+        int unread = 0;
+        for (JSONObject o : rows) if (!notifRead(o, read)) unread++;
+        section(col, "إشعارات جامعتي",
+                rows.isEmpty() ? "" : unread > 0 ? unread + " غير مقروء" : "الكل مقروء");
+        if (rows.isEmpty()) {
+            emptySmall(col, refreshing ? "جاري الجلب" : "لا إشعارات");
+            return;
+        }
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        TextView readAll = chip("تعليم الكل كمقروءة", true);
+        readAll.setOnClickListener(v -> {
+            for (JSONObject o : rows) read.add(notifId(o));
+            notifLocalSave("read_notifs_", read);
+            new Thread(() -> Campus.pmsNotificationAction(this, "read_all", null)).start();
+            fillNotifications(col);
+        });
+        actions.addView(readAll);
+        TextView delAll = chip("حذف الكل", false);
+        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        dp.setMarginStart(Ui.dp(this, 8));
+        delAll.setOnClickListener(v -> {
+            for (JSONObject o : rows) deleted.add(notifId(o));
+            notifLocalSave("deleted_notifs_", deleted);
+            for (JSONObject o : rows) {
+                String id = Store.pick(o, "id", "id_notif", "notification_id");
+                if (!id.isEmpty()) new Thread(() ->
+                        Campus.pmsNotificationAction(this, "delete", id)).start();
+            }
+            fillNotifications(col);
+        });
+        actions.addView(delAll, dp);
+        col.addView(actions);
+        java.util.Map<String, String> frAr = frArMap();
+        for (JSONObject o : rows) {
+            String[] n = notifText(o, frAr);
+            boolean isRead = notifRead(o, read);
+            String id = notifId(o);
+            col.addView(notifCard(n[0], n[1], n[2], n[3], n[4], isRead,
+                    () -> {
+                        read.add(id);
+                        notifLocalSave("read_notifs_", read);
+                        String nid = Store.pick(o, "id", "id_notif", "notification_id");
+                        if (!nid.isEmpty()) new Thread(() ->
+                                Campus.pmsNotificationAction(this, "read_single", nid)).start();
+                        fillNotifications(col);
+                    },
+                    () -> {
+                        deleted.add(id);
+                        notifLocalSave("deleted_notifs_", deleted);
+                        String nid = Store.pick(o, "id", "id_notif", "notification_id");
+                        if (!nid.isEmpty()) new Thread(() ->
+                                Campus.pmsNotificationAction(this, "delete", nid)).start();
+                        fillNotifications(col);
+                    }));
+        }
+    }
+
+    private static boolean notifRead(JSONObject o, java.util.Set<String> read) {
+        if (read.contains(notifId(o))) return true;
+        String v = Store.pick(o, "is_read", "read", "lu", "isRead", "seen")
+                .trim().toLowerCase(Locale.ROOT);
+        return v.equals("1") || v.equals("true") || v.equals("oui");
+    }
+
+    /** [تصنيف، عنوان، مرسل، نص، تاريخ] بالعربي، بلا فرنسي خام. */
+    private String[] notifText(JSONObject o, java.util.Map<String, String> frAr) {
+        String titleRaw = Store.pick(o, "titleAr", "titre", "title", "sujet", "objet");
+        String bodyRaw = cleanVal(Store.pick(o, "contenu_json", "content", "message",
+                "contenu", "texte", "description", "body"));
+        String sender = Store.pick(o, "senderAr", "sender");
+        if (!hasArabic(sender)) sender = sender.isEmpty() ? "الإدارة" : "الإدارة";
+        String date = cleanVal(Store.pick(o, "created_at", "date",
+                "date_creation", "dateEnvoi"));
+        if (date.length() > 16) date = date.substring(0, 16);
+        String cat = Store.pick(o, "category", "type", "typeAr", "categorie")
+                .toLowerCase(Locale.ROOT);
+        String all = (titleRaw + " " + bodyRaw + " " + cat).toLowerCase(Locale.ROOT);
+        boolean exam = all.contains("salle") || cat.contains("exam")
+                || all.contains("examen") || bodyRaw.matches("(?is).*\\bH\\d+\\.\\d+.*");
+        boolean absence = all.contains("غياب") || all.contains("absence");
+        String kind = absence ? "تنبيه غياب" : exam ? "إشعار امتحان"
+                : (cat.contains("annonce") || cat.contains("إعلان")) ? "إعلان" : "إشعار";
+        String title = hasArabic(titleRaw) ? titleRaw
+                : arName("", titleRaw, frAr);
+        if (!hasArabic(title)) title = exam ? "موعد امتحان" : "إشعار من الإدارة";
+        String body = bodyRaw;
+        java.util.regex.Matcher room = java.util.regex.Pattern
+                .compile("(?i)salle\\s*:\\s*([A-Za-z0-9.\\-]+)(\\s*\\(normal\\))?")
+                .matcher(body);
+        if (exam && room.find()) {
+            String when = date;
+            String day = when.length() >= 10 ? when.substring(0, 10) : when;
+            String time = when.length() >= 16 ? when.substring(11, 16) : "";
+            body = "امتحان " + title + " يوم " + day
+                    + (time.isEmpty() ? "" : " على الساعة " + time)
+                    + " في القاعة " + room.group(1) + ".";
+        } else if (!hasArabic(body)) {
+            body = body.replaceAll("(?i)salle\\s*:", "القاعة ")
+                    .replaceAll("(?i)\\(normal\\)", "").trim();
+            if (!hasArabic(body) && body.matches(".*[A-Za-z]{4,}.*"))
+                body = "وصل إشعار جديد من " + sender + ".";
+        }
+        if (body.isEmpty()) body = "وصل إشعار جديد من " + sender + ".";
+        return new String[]{kind, title, sender, body, date};
+    }
+
+    private View notifCard(String kind, String title, String sender, String body,
+                           String date, boolean isRead,
+                           Runnable onRead, Runnable onDelete) {
+        LinearLayout card = whiteCard();
+        card.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 14));
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(Ui.text(this, title, 15.5f, Ui.bold(this), Ui.INK),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        head.addView(chip(kind, !isRead));
+        card.addView(head);
+        if (sender != null && !sender.isEmpty()) {
+            TextView sv = Ui.text(this, sender, 12, Ui.bold(this), Ui.MUTED);
+            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            sp.topMargin = Ui.dp(this, 3);
+            card.addView(sv, sp);
+        }
+        if (body != null && !body.isEmpty()) {
+            TextView bv = Ui.text(this, body, 13.5f, Ui.med(this), Ui.INK);
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            bp.topMargin = Ui.dp(this, 7);
+            card.addView(bv, bp);
+        }
+        LinearLayout foot = new LinearLayout(this);
+        foot.setOrientation(LinearLayout.HORIZONTAL);
+        foot.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        fp.topMargin = Ui.dp(this, 10);
+        foot.addView(Ui.text(this, isRead ? "مقروء" : "غير مقروء", 12,
+                        Ui.bold(this), isRead ? Ui.MUTED : Ui.INK),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        if (date != null && !date.isEmpty())
+            foot.addView(Ui.text(this, date, 12, Ui.med(this), Ui.MUTED));
+        if (onDelete != null) {
+            TextView del = chip("حذف", false);
+            LinearLayout.LayoutParams delp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            delp.setMarginStart(Ui.dp(this, 8));
+            del.setOnClickListener(v -> onDelete.run());
+            foot.addView(del, delp);
+        }
+        card.addView(foot, fp);
+        if (onRead != null && !isRead) {
+            card.setOnClickListener(v -> onRead.run());
+            Ui.press(card);
+        }
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cp.topMargin = Ui.dp(this, 10);
+        card.setLayoutParams(cp);
+        return card;
     }
 
     // ================= قسم المسؤول =================
