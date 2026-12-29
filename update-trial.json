@@ -1,9 +1,9 @@
 {
-  "versionCode": 56,
-  "versionName": "0.9.35",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.35-12a70e78.apk",
-  "size": 2635436,
-  "sha256": "12a70e780c391c46741381dac1340dd68acae80071f22d0ca6b7a25691709675",
+  "versionCode": 57,
+  "versionName": "0.9.36",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.36-445acd03.apk",
+  "size": 2635435,
+  "sha256": "445acd03d18598d311b15ab6ddba2125c2884dfaa9eddd214695939aea533daf",
   "mandatory": false,
-  "notes": "إصلاح وصول إشعارات الإعلانات"
+  "notes": "إشعارات الإعلانات بالشكل الرسمي"
 }

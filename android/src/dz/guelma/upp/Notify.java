@@ -100,9 +100,11 @@ final class Notify {
                 .putExtra("notif_id", id);
         PendingIntent dismissPi = PendingIntent.getBroadcast(c, id, dismiss,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        // الشكل 4 «البطاقة الكبيرة» باعتماد محمد: غير الموسع عنوان ونص
-        // مقصوص، والموسع النص ولوحة سوداء/بنية بشعار التطبيق،
-        // مع زري قراءة الإعلان وإغلاق. هذا أقصى ما يسمح به أندرويد.
+        // الشكل 5 «الرسمي» باعتماد محمد: ورقة إعلان جامعية بإطارين
+        // رفيعين ونص في الوسط وخط بني منحني. غير الموسع مدمج على
+        // مقاس منطقة محتوى الستارة وبلا تكرار ترويسة النظام،
+        // والموسع بترويسة ورقية صغيرة ونص حتى 4 أسطر. أزرار
+        // قراءة الإعلان وإغلاق يرسمها النظام تحت البطاقة.
         RemoteViews small = new RemoteViews(c.getPackageName(),
                 R.layout.notif_admin);
         small.setTextViewText(R.id.notif_admin_title, shownTitle);

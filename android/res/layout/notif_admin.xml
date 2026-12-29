@@ -1,15 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- الشكل 4 «البطاقة الكبيرة» غير الموسع: عنوان ونص مقصوص على بطاقة بيضاء -->
+<!-- الشكل 5 «الرسمي» غير الموسع: ورقة إعلان جامعية مدمجة على مقاس
+     منطقة المحتوى في ستارة الهاتف، بلا تكرار اسم التطبيق الذي
+     يعرضه النظام في ترويسة الإشعار فوقها. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layoutDirection="rtl"
     android:background="@drawable/notif_admin_bg"
+    android:gravity="center_horizontal"
     android:orientation="vertical"
-    android:paddingStart="16dp"
-    android:paddingTop="10dp"
-    android:paddingEnd="16dp"
-    android:paddingBottom="10dp">
+    android:paddingStart="20dp"
+    android:paddingTop="9dp"
+    android:paddingEnd="20dp"
+    android:paddingBottom="9dp">
 
     <TextView
         android:id="@+id/notif_admin_title"
@@ -17,22 +20,34 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:fontFamily="@font/cairo_black"
+        android:gravity="center"
         android:includeFontPadding="false"
         android:maxLines="1"
-        android:text="إعلان هام للطلبة"
-        android:textColor="#141311"
-        android:textSize="15sp" />
+        android:text="إعلان للطلبة"
+        android:textAlignment="center"
+        android:textColor="#241B10"
+        android:textSize="16sp" />
+
+    <ImageView
+        android:layout_width="58dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="4dp"
+        android:contentDescription="@null"
+        android:src="@drawable/notif_admin_rule" />
 
     <TextView
         android:id="@+id/notif_admin_body"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
         android:ellipsize="end"
         android:fontFamily="@font/cairo_bold"
+        android:gravity="center"
         android:includeFontPadding="false"
         android:maxLines="1"
         android:text="نص الإعلان"
-        android:textColor="#4C463E"
+        android:textAlignment="center"
+        android:textColor="#6D5B41"
         android:textSize="13sp" />
 </LinearLayout>
