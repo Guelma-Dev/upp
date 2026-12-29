@@ -2915,6 +2915,8 @@ public class MainActivity extends Activity {
 
     // ================= المكتبة =================
     private ScrollView library() {
+        // إيقاظ خادم بحث سكريبد من فتح المكتبة، قبل ما يوصل لتبويبه
+        Campus.scribdWake();
         LinearLayout[] h = new LinearLayout[1];
         ScrollView scroll = scrollCol(h);
         LinearLayout col = h[0];
@@ -3107,7 +3109,7 @@ public class MainActivity extends Activity {
                     "أول بحث قد يستغرق وقتا حتى يستيقظ الخادم", "", true);
             resultsBox.addView(wait);
             new Thread(() -> {
-                Campus.Scribd found = Campus.scribdSearch(query);
+                Campus.Scribd found = Campus.scribdSearch(MainActivity.this, query);
                 JSONArray results = found.results;
                 runOnUiThread(() -> {
                     if (isFinishing() || gen != searchGen[0]) return;

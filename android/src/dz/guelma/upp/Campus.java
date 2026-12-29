@@ -596,33 +596,83 @@ return "تعذر الوصول إلى خادم PMS، حاول لاحقا";
         Scribd(JSONArray r, String e) { results = r; error = e; }
     }
 
+    private static final String SCRIBD_HOST =
+            "https://university-portal-gv78.onrender.com";
+
+    /**
+     * إيقاظ خادم بحث سكريبد مبكرا عند فتح المكتبة: خادم البوابة القديم
+     * Render مجاني ينام بعد 15 دقيقة، ولا يوقظه إلا هذا البحث نفسه،
+     * فأول بحث بعد النوم يتحمل الاستيقاظ كاملا (مجرب حيا 2026-12-29:
+     * أول طلب 35.6ث، والمستيقظ 1.6–3ث). نبضة صحة في الخلفية عند فتح
+     * المكتبة تجعل الخادم مستيقظا قبل ما يكتب المستخدم أو يضغط مقياسا.
+     */
+    public static void scribdWake() {
+        new Thread(() -> {
+            try {
+                Net.request("GET", SCRIBD_HOST + "/api/health",
+                        null, null, null, 15000, 75000);
+            } catch (Exception ignored) { }
+        }).start();
+    }
+
     /**
      * بحث سكريبد كيما بوابة الطالب القديمة (app.js scRun): الاكتشاف عبر
-     * خادم البوابة القديم نفسه، بلا أي توكن في التطبيق. الخادم Render
-     * مجاني ينام: أول طلب قد يأخذ أكثر من مهلة القراءة القديمة (30ث)
-     * فيبقى «جاري البحث» معلقا عند محمد. دروك مهلة قراءة 60ث وإعادة
-     * محاولة واحدة بعد الاستيقاظ، وخطأ عربي محدد. ينادى في الخلفية.
+     * خادم البوابة القديم نفسه، بلا أي توكن في التطبيق.
+     * عطل محمد 2026-12-29 («تعذر إجراء البحث»): الخادم نائم، والاستيقاظ
+     * مع شبكة الهاتف قد يفوق مهلة القراءة أو يرجع 502 من حافة Render
+     * أثناء الإقلاع، والمحاولة الثانية الفورية في 0.9.31 كانت تصطدم
+     * بالإقلاع نفسه فتفشل هي ثاني. دروك: 3 محاولات بانتظار متدرج
+     * (5ث ثم 10ث) ومهلة قراءة 75ث، وإيقاظ مبكر عند فتح المكتبة، وكاش
+     * محلي 7 أيام لكل عبارة (نفس TTL الخادم) فتكرار البحث فوري وحتى
+     * بلا اتصال. 429 (حد الخادم 30 بحثا/ساعة لكل IP) لا يعاد أبدا:
+     * الإعادة تستهلك الحد وتطيل الحظر. ينادى في الخلفية.
      */
-    public static Scribd scribdSearch(String q) {
+    public static Scribd scribdSearch(Context c, String q) {
+        String cacheKey = "scribd:" + q.trim().toLowerCase(java.util.Locale.ROOT);
         String lastError = "تعذر إجراء البحث";
-        for (int attempt = 0; attempt < 2; attempt++) {
+        for (int attempt = 0; attempt < 3; attempt++) {
+            if (attempt > 0) {
+                try { Thread.sleep(attempt == 1 ? 5000 : 10000); }
+                catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
             try {
                 JSONObject body = new JSONObject();
                 body.put("q", q);
                 Net.Result r = Net.request("POST",
-                        "https://university-portal-gv78.onrender.com/api/scribd/search",
-                        body.toString(), "application/json", null, 20000, 60000);
+                        SCRIBD_HOST + "/api/scribd/search",
+                        body.toString(), "application/json", null, 20000, 75000);
                 if (r.code == 200) {
                     JSONArray results = r.json().optJSONArray("results");
-                    return new Scribd(results == null ? new JSONArray() : results, "");
+                    if (results == null) results = new JSONArray();
+                    if (results.length() > 0 && c != null)
+                        Store.put(c, cacheKey, results.toString());
+                    return new Scribd(results, "");
+                }
+                if (r.code == 429) {
+                    lastError = "بحثت كثيرا في وقت قصير، انتظر قليلا ثم أعد المحاولة";
+                    break;
                 }
                 lastError = r.code >= 500
-                        ? "خادم البحث غير متاح حاليا، أعد المحاولة بعد قليل"
+                        ? "خادم البحث يستيقظ، أعد المحاولة بعد قليل"
                         : "تعذر إجراء البحث، أعد المحاولة";
+                if (r.code < 500) break;
             } catch (java.net.SocketTimeoutException e) {
                 lastError = "انتهت مهلة البحث، تحقق من اتصال الإنترنت ثم أعد المحاولة";
             } catch (Exception e) {
                 lastError = "تعذر الاتصال بخادم البحث، تحقق من اتصال الإنترنت ثم أعد المحاولة";
+            }
+        }
+        // فشل الشبكة/الخادم ما يمسحش نتيجة سابقة لنفس العبارة
+        if (c != null) {
+            String hit = Store.cached(c, cacheKey);
+            if (hit != null && !hit.isEmpty()) {
+                try {
+                    JSONArray cached = new JSONArray(hit);
+                    if (cached.length() > 0) return new Scribd(cached, "");
+                } catch (Exception ignored) { }
             }
         }
         return new Scribd(null, lastError);

@@ -1,228 +1,676 @@
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<title>UPP — بوابة الطالب</title>
-<meta name="theme-color" content="#141311">
-<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/app.css">
-</head>
-<body>
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UPP — Student Portal for University Students in Algeria</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--cream:#F1EFEA;--paper:#FFFFFF;--ink:#141312;--muted:#6B675F;--blue:#141312;--blue-d:#000000;--orange:#9A7B4F;--green:#8C6A48;--line:#E3DFD3;--r:22px}
+*{margin:0;padding:0;box-sizing:border-box}html{scroll-behavior:smooth}
+body{font-family:Cairo,system-ui,sans-serif;background:var(--cream);color:var(--ink);overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1120px;margin:0 auto;padding:0 22px}
+nav{position:sticky;top:0;z-index:50;background:rgba(241,239,234,.88);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:14px;height:64px}
+.logo{width:40px;height:40px;border-radius:13px;background:var(--blue);display:grid;place-items:center;color:#fff;font-weight:900;font-size:19px;box-shadow:0 8px 18px rgba(20,19,18,.3)}
+.brand{font-weight:900;font-size:18px;line-height:1.1}.brand small{display:block;font-weight:600;color:var(--muted);font-size:12px}
+nav .links{margin-inline-start:auto;display:flex;gap:26px;font-weight:700;font-size:15px}
+nav .links a{opacity:.75;transition:.25s}nav .links a:hover{opacity:1;color:var(--blue)}
+.btn{display:inline-flex;align-items:center;gap:9px;background:var(--blue);color:#fff;font-weight:800;padding:14px 28px;border-radius:999px;box-shadow:0 12px 26px rgba(20,19,18,.32);transition:transform .25s,box-shadow .25s,background .25s}
+.btn:hover{transform:translateY(-3px);background:var(--blue-d);box-shadow:0 18px 34px rgba(20,19,18,.38)}
+.btn.small{padding:10px 22px}
+.btn.ghost{background:var(--paper);color:var(--ink);box-shadow:inset 0 0 0 2px var(--line)}
+.btn.ghost:hover{box-shadow:inset 0 0 0 2px var(--orange)}
+.hero{position:relative;padding:74px 0 40px}
+.blob{position:absolute;border-radius:50%;filter:blur(2px);opacity:.55;pointer-events:none}
+.b1{width:420px;height:420px;background:radial-gradient(circle at 35% 35%,#E8E4D8,#9A7B4F);top:-140px;inset-inline-end:-120px}
+.b2{width:300px;height:300px;background:radial-gradient(circle at 35% 35%,#D8D4C8,#141312);bottom:-60px;inset-inline-start:-140px;opacity:.35}
+.hero .wrap{display:grid;grid-template-columns:1.05fr .95fr;gap:40px;align-items:center;position:relative}
+.badge{display:inline-flex;gap:8px;align-items:center;background:var(--paper);border:1px solid var(--line);border-radius:999px;padding:7px 16px;font-weight:800;font-size:13.5px;color:var(--blue-d)}
+.badge i{width:8px;height:8px;border-radius:50%;background:var(--green);animation:pulse 1.8s infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(140,106,72,.45)}50%{box-shadow:0 0 0 7px rgba(140,106,72,0)}}
+h1{font-size:clamp(38px,5.6vw,62px);font-weight:900;line-height:1.14;margin:22px 0 16px;letter-spacing:-.5px}
+h1 .hl{position:relative;white-space:nowrap}
+h1 .hl svg{position:absolute;left:0;bottom:-8px;width:100%;height:12px}
+.lead{font-size:18.5px;color:var(--muted);line-height:1.75;max-width:34em;font-weight:600}
+.cta{display:flex;gap:14px;flex-wrap:wrap;margin-top:30px}
+.meta{margin-top:18px;color:var(--muted);font-weight:700;font-size:14px}
+.meta b{color:var(--ink)}
+.phones{position:relative;height:560px}
+.phone{position:absolute;width:252px;border-radius:38px;background:#141312;padding:10px;box-shadow:0 34px 60px rgba(20,19,18,.32);transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.phone img{width:100%;display:block;border-radius:29px}
+.p1{left:6%;top:8px;transform:rotate(-4deg);animation:float 6s ease-in-out infinite;z-index:2}
+.p2{right:2%;top:64px;transform:rotate(5deg) scale(.92);animation:float 7s ease-in-out infinite reverse}
+.phone:hover{transform:rotate(0) translateY(-10px) scale(1.03);z-index:3}
+@keyframes float{0%,100%{translate:0 0}50%{translate:0 -14px}}
+.chip{position:absolute;z-index:4;background:var(--paper);border-radius:16px;padding:10px 16px;font-weight:900;box-shadow:0 16px 32px rgba(20,19,18,.18);display:flex;gap:9px;align-items:center;font-size:14.5px}
+.chip .dot{width:26px;height:26px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;font-size:14px}
+.c1{left:-6px;bottom:120px;animation:float 5.4s ease-in-out infinite}
+.c2{right:0;bottom:26px;animation:float 6.4s ease-in-out infinite reverse}
+section{padding:66px 0}
+h2{font-size:clamp(28px,3.6vw,40px);font-weight:900;letter-spacing:-.4px}
+.sub{color:var(--muted);font-weight:600;font-size:16.5px;margin-top:8px;max-width:38em;line-height:1.7}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-top:38px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:26px 22px;transition:transform .3s,box-shadow .3s}
+.card:hover{transform:translateY(-6px);box-shadow:0 22px 40px rgba(20,19,18,.13)}
+.card .ic{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;font-size:24px;margin-bottom:16px}
+.card h3{font-size:18px;font-weight:900;margin-bottom:7px}
+.card p{color:var(--muted);font-weight:600;line-height:1.65;font-size:14.5px}
+.shots{display:flex;gap:22px;overflow-x:auto;padding:38px 4px 18px;scroll-snap-type:x mandatory;scrollbar-width:none}
+.shots::-webkit-scrollbar{display:none}
+.shot{flex:0 0 232px;scroll-snap-align:center;text-align:center}
+.shot .phone{position:static;width:232px;margin:0 auto}
+.shot figcaption{margin-top:16px;font-weight:800;color:var(--muted)}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:38px}
+.step{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:26px 22px;position:relative}
+.step b.n{font-size:44px;font-weight:900;color:var(--orange);line-height:1}
+.step h3{font-weight:900;margin:12px 0 6px;font-size:17px}
+.step p{color:var(--muted);font-weight:600;line-height:1.65;font-size:14.5px}
+.dl{background:linear-gradient(135deg,var(--blue),var(--blue-d));border-radius:32px;color:#fff;padding:52px 44px;display:flex;align-items:center;gap:30px;flex-wrap:wrap;position:relative;overflow:hidden}
+.dl:after{content:"";position:absolute;width:340px;height:340px;border-radius:50%;background:rgba(154,123,79,.35);top:-170px;inset-inline-end:-90px}
+.dl h2{color:#fff}.dl p{opacity:.85;font-weight:600;margin-top:8px;line-height:1.7}
+.dl .btn{background:var(--orange);box-shadow:0 14px 30px rgba(0,0,0,.28);position:relative;z-index:2}
+.dl .btn:hover{background:#7C5F38}
+footer{border-top:1px solid var(--line);padding:30px 0 40px;color:var(--muted);font-weight:700}
+footer .wrap{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+footer a{color:var(--blue);font-weight:900}
+footer a:hover{text-decoration:underline}
+.reveal{opacity:0;transform:translateY(28px);transition:opacity .7s ease,transform .7s cubic-bezier(.2,.8,.2,1)}
+.reveal.in{opacity:1;transform:none}
+@media(max-width:900px){.hero .wrap{grid-template-columns:1fr}.phones{height:520px;max-width:460px;margin:0 auto;width:100%}.grid{grid-template-columns:1fr 1fr}.steps{grid-template-columns:1fr}nav .links{display:none}}
+@media(max-width:520px){.grid{grid-template-columns:1fr}.phones{height:470px}.phone{width:208px}.p2{right:0}.dl{padding:38px 26px}}
 
-<div id="splash" aria-hidden="true">
-  <div class="splash-top">
-    <div class="splash-waves">
-      <svg class="waves wave-beige" viewBox="0 0 480 320" preserveAspectRatio="none">
-        <path d="M0 0h480v222c-72 58-152 74-238 42C158 232 88 166 0 150z" fill="#d8d2c4"/>
-      </svg>
-      <svg class="waves wave-black" viewBox="0 0 480 320" preserveAspectRatio="none">
-        <path d="M0 0h480v190c-68 54-144 68-226 36C170 194 94 130 0 118z" fill="#141311"/>
-      </svg>
-    </div>
-    <div class="splash-logo">
-      <svg viewBox="0 0 120 120" fill="none" stroke="#141311" stroke-width="13" stroke-linecap="round"><path class="draw" d="M32 28v36a28 28 0 0 0 56 0V28"/><circle class="dot" cx="60" cy="58" r="7" fill="#141311" stroke="none"/></svg>
-    </div>
-    <h1><span>بوابة</span> <span>الطالب</span></h1>
-  </div>
-  <svg class="splash-arch" viewBox="0 0 200 160" fill="none" stroke="#d8d2c4" stroke-width="3" stroke-linecap="round"><path d="M100 8c4 14 34 26 44 52 6 16 6 34 6 52v40M100 8C96 22 66 34 56 60c-6 16-6 34-6 52v40M34 152h132"/></svg>
+/* --- A2 refinements --- */
+.logo{width:44px;height:44px;border-radius:14px;background:linear-gradient(145deg,#FFFDF8,#F7EBD2);border:1px solid var(--line);box-shadow:0 8px 18px rgba(20,19,18,.12),inset 0 1px 0 #fff}
+.brand{font-size:17.5px;white-space:nowrap}
+.btn-nav{margin-inline-start:auto;display:inline-flex;align-items:center;gap:9px;background:var(--paper);color:var(--blue-d);font-weight:900;font-size:14.5px;padding:7px 18px 7px 8px;border-radius:999px;border:1.5px solid #D8D4C8;box-shadow:0 6px 16px rgba(20,19,18,.13);transition:transform .25s,box-shadow .25s,background .25s,color .25s,border-color .25s}
+.btn-nav-ic{width:28px;height:28px;border-radius:50%;background:linear-gradient(145deg,var(--blue),var(--blue-d));color:#fff;display:grid;place-items:center;transition:transform .3s}
+.btn-nav-ic svg{width:15px;height:15px}
+.btn-nav:hover{background:var(--blue);color:#fff;border-color:var(--blue);transform:translateY(-2px);box-shadow:0 12px 24px rgba(20,19,18,.3)}
+.btn-nav:hover .btn-nav-ic{background:var(--orange);transform:translateY(1px)}
+.btn .dl-ic{width:18px;height:18px;flex:none}
+.card{position:relative;overflow:hidden}
+.card:before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:linear-gradient(90deg,var(--blue),var(--orange));transform:scaleX(0);transform-origin:left;transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+.card:hover:before{transform:scaleX(1)}
+.card:hover{transform:translateY(-8px)}
+.card .ic{width:56px;height:56px;border-radius:18px;border:1px solid rgba(20,19,18,.06);box-shadow:inset 0 1px 0 #fff,0 8px 16px rgba(20,19,18,.07)}
+.card .ic svg{width:29px;height:29px;transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.ic-blue{background:linear-gradient(145deg,#F1EFEA,#E3DFD3)}
+.ic-orange{background:linear-gradient(145deg,#F7F3E8,#EFE6CC)}
+.ic-green{background:linear-gradient(145deg,#F1EFEA,#E3DFD3)}
+.ic-red{background:linear-gradient(145deg,#F1EFEA,#E3DFD3)}
+.card:hover .ic svg{transform:scale(1.12) rotate(-4deg)}
+.card:nth-child(2):hover .ic svg{animation:swing .6s ease-in-out}
+@keyframes swing{0%,100%{transform:rotate(0)}25%{transform:rotate(14deg)}60%{transform:rotate(-10deg)}}
+.dl{background:linear-gradient(120deg,#141312,#000000 45%,#141312 70%,#2A2825 130%);background-size:220% 220%;animation:dlmove 9s ease-in-out infinite;box-shadow:0 30px 60px rgba(0,0,0,.35)}
+@keyframes dlmove{0%,100%{background-position:0% 40%}50%{background-position:100% 60%}}
+.dl:before{content:"";position:absolute;width:210px;height:210px;border-radius:50%;border:26px solid rgba(255,255,255,.09);bottom:-120px;inset-inline-start:-60px;animation:float 7s ease-in-out infinite}
+.dl:after{animation:float 8s ease-in-out infinite reverse}
+.dl-head{display:flex;align-items:center;gap:16px}
+.dl-logo{width:62px;height:62px;border-radius:19px;background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.28);display:grid;place-items:center;box-shadow:inset 0 1px 0 rgba(255,255,255,.35);animation:float 5.5s ease-in-out infinite}
+.dl .btn{overflow:hidden;animation:btnpulse 2.6s ease-in-out infinite}
+.dl .btn:after{content:"";position:absolute;top:0;bottom:0;width:45%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.45),transparent);transform:skewX(-18deg);animation:shine 3.4s ease-in-out infinite}
+@keyframes shine{0%,55%{left:-60%}85%,100%{left:125%}}
+@keyframes btnpulse{0%,100%{box-shadow:0 14px 30px rgba(0,0,0,.28),0 0 0 0 rgba(154,123,79,.45)}50%{box-shadow:0 14px 30px rgba(0,0,0,.28),0 0 0 12px rgba(154,123,79,0)}}
+@media(max-width:520px){nav .wrap{gap:10px}.brand{font-size:16px}.brand small{font-size:11px}.logo{width:40px;height:40px;border-radius:12px}.btn-nav{padding:6px 14px 6px 6px;font-size:13.5px}.dl-head{gap:13px}.dl-logo{width:54px;height:54px}}
+
+/* --- Play Protect explanation mockup --- */
+.pp-card{margin-top:26px;background:linear-gradient(145deg,#FFFDF8,#FFFFFF);border:1px solid var(--line);border-radius:30px;padding:34px;box-shadow:0 24px 50px rgba(20,19,18,.10);position:relative;overflow:hidden}
+.pp-card:before{content:"";position:absolute;inset:0 auto 0 0;width:6px;background:linear-gradient(180deg,var(--blue),var(--orange))}
+.pp-head{display:flex;gap:18px;align-items:flex-start}
+.pp-shield{width:58px;height:58px;flex:none;border-radius:19px;background:linear-gradient(145deg,#F1EFEA,#E3DFD3);display:grid;place-items:center;box-shadow:inset 0 1px 0 #fff,0 10px 22px rgba(20,19,18,.14)}
+.pp-shield svg{width:31px;height:31px}
+.pp-kicker{color:var(--blue);font-size:13px;font-weight:900;letter-spacing:.08em;text-transform:uppercase}
+.pp-card h2{font-size:clamp(34px,5vw,48px);line-height:1.15;font-weight:900;margin:0 0 12px}
+.pp-lead{color:var(--muted);font-weight:600;line-height:1.75;max-width:62em}
+.pp-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:24px}
+.pp-box{background:rgba(255,255,255,.72);border:1px solid var(--line);border-radius:20px;padding:20px}
+.pp-box h4{font-size:16.5px;font-weight:900;margin-bottom:8px}
+.pp-box p,.pp-box li{color:var(--muted);font-weight:600;line-height:1.7;font-size:14.5px}
+.pp-box ul{padding-inline-start:19px}
+.pp-box li+li{margin-top:5px}
+.pp-note{margin-top:16px;background:#F1EFEA;border:1px solid #D8D4C8;border-radius:18px;padding:17px 19px;color:var(--blue-d);font-weight:700;line-height:1.7}
+.pp-note strong{color:var(--ink)}
+.pp-details{margin-top:16px;border-top:1px solid var(--line);padding-top:6px}
+.pp-details summary{cursor:pointer;font-weight:900;color:var(--blue);padding:10px 0}
+.pp-details p{color:var(--muted);font-weight:600;line-height:1.75;margin:4px 0 12px}
+.pp-hash{display:flex;gap:10px;align-items:stretch;margin:12px 0}
+.pp-hash code{flex:1;min-width:0;overflow-wrap:anywhere;background:#1C1917;color:#F1EFEA;border-radius:14px;padding:13px 15px;font:600 12.5px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace}
+.pp-copy{flex:none;border:0;border-radius:14px;background:var(--orange);color:#fff;font:800 14px Cairo,sans-serif;padding:0 18px;cursor:pointer;transition:transform .2s,background .2s}
+.pp-copy:hover{transform:translateY(-2px);background:#7C5F38}
+.pp-links{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px;font-weight:900}
+.pp-links a{color:var(--blue)}
+.pp-links a:hover{text-decoration:underline}
+@media(max-width:760px){.pp-card{padding:27px 22px}.pp-grid{grid-template-columns:1fr}.pp-head{gap:14px}.pp-shield{width:50px;height:50px;border-radius:16px}.pp-hash{flex-direction:column}.pp-copy{padding:12px 18px}}
+
+/* --- Bilingual + Play Protect visuals --- */
+.lang-toggle{display:inline-flex;align-items:center;background:var(--paper);border:1.5px solid var(--line);border-radius:999px;padding:3px;gap:2px;box-shadow:0 6px 16px rgba(20,19,18,.08)}
+.lang-toggle button{border:0;background:transparent;font:900 13px Cairo,sans-serif;color:var(--muted);padding:5px 13px;border-radius:999px;cursor:pointer;transition:background .25s,color .25s}
+.lang-toggle button.active{background:var(--blue);color:#fff;box-shadow:0 5px 12px rgba(20,19,18,.3)}
+nav .links{margin-inline-start:auto}
+.btn-nav{margin-inline-start:0}
+.pp-card:before{inset:0 auto 0 0}
+html[dir=rtl] .pp-card:before{inset:0 0 0 auto}
+html[dir=rtl] h1,html[dir=rtl] h2{letter-spacing:0}
+html[dir=rtl] .btn-nav{padding:7px 8px 7px 18px}
+.pp-visuals{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:28px;align-items:start}
+.pp-fig{text-align:center}
+.pp-frame{max-width:330px;margin:0 auto;border-radius:34px;padding:9px;background:#141312;box-shadow:0 26px 48px rgba(20,19,18,.28)}
+.pp-shot{display:block;width:100%;border-radius:26px;animation:ppfloat 5.5s ease-in-out infinite}
+.pp-frame.glow{animation:ppglow 2.8s ease-in-out infinite}
+@keyframes ppfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+@keyframes ppglow{0%,100%{box-shadow:0 26px 48px rgba(20,19,18,.28),0 0 0 0 rgba(154,123,79,.0)}50%{box-shadow:0 26px 48px rgba(20,19,18,.28),0 0 34px 4px rgba(154,123,79,.38)}}
+.pp-fig figcaption{margin-top:15px;font-weight:900;color:var(--ink);font-size:15.5px}
+.pp-fig figcaption small{display:block;color:var(--muted);font-weight:700;font-size:13px;margin-top:3px;line-height:1.6}
+/* illustrated dialog */
+.pp-illus{background:#2B2B2E;border-radius:26px;color:#F4F4F5;padding:24px 20px 20px;text-align:center;min-height:100%}
+.pp-illus .svc{font-size:13px;font-weight:700;color:#D8D8DC;display:flex;justify-content:center;gap:7px;align-items:center}
+.pp-illus h5{font-size:21px;font-weight:800;margin:14px 0 16px;line-height:1.35}
+.pp-illus .approw{background:#171719;border-radius:999px;padding:13px 18px;display:flex;align-items:center;gap:12px;font-weight:800;font-size:15px}
+.pp-illus .appic{width:38px;height:38px;flex:none;border-radius:10px;background:#F1EFEA;display:grid;place-items:center;position:relative}
+.pp-illus .appic:after{content:"!";position:absolute;inset-inline-end:-5px;bottom:-5px;width:17px;height:17px;border-radius:50%;background:#E8DCC8;color:#6E5233;font-size:12px;font-weight:900;display:grid;place-items:center}
+.pp-illus .warn{width:46px;height:46px;margin:20px auto 12px;border:2px solid #5A5A5E;border-radius:50%;display:grid;place-items:center;font-size:25px;font-weight:900;color:#E8E8EA}
+.pp-illus .may{font-size:14.5px;font-weight:700;color:#EDEDEF}
+.pp-illus .more{margin-top:14px;font-size:14px;font-weight:800;color:#fff;display:flex;justify-content:center;gap:8px;align-items:center}
+.pp-illus .more .chev{display:inline-block;animation:chevup 1.8s ease-in-out infinite}
+@keyframes chevup{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+.pp-illus .explain{font-size:12.5px;line-height:1.7;color:#C9C9CE;font-weight:600;margin:10px 4px 16px}
+.pp-install{position:relative;display:block;width:100%;border:2px solid var(--orange);background:#FFFFFF;color:#141312;font:900 16px Cairo,sans-serif;border-radius:999px;padding:14px;cursor:default;animation:installpulse 1.9s ease-in-out infinite}
+@keyframes installpulse{0%,100%{box-shadow:0 0 0 0 rgba(154,123,79,.55)}50%{box-shadow:0 0 0 11px rgba(154,123,79,0)}}
+.pp-tap{position:absolute;inset-inline-end:34px;top:50%;width:20px;height:20px;margin-top:-10px;border-radius:50%;background:rgba(154,123,79,.9);border:3px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,.35);animation:tapmove 1.9s ease-in-out infinite;pointer-events:none}
+.pp-tap:before{content:"";position:absolute;inset:-13px;border-radius:50%;border:2px solid rgba(154,123,79,.75);animation:tapring 1.9s ease-out infinite}
+@keyframes tapmove{0%,100%{transform:scale(1)}45%{transform:scale(.78)}60%{transform:scale(1.06)}}
+@keyframes tapring{0%{transform:scale(.55);opacity:1}70%,100%{transform:scale(1.25);opacity:0}}
+.pp-ok{display:block;width:100%;margin-top:11px;border:0;background:transparent;color:#CFCABB;font:800 14.5px Cairo,sans-serif;padding:8px;cursor:default}
+@media(max-width:760px){.pp-visuals{grid-template-columns:1fr}.pp-frame{max-width:300px}}
+@media(max-width:560px){.brand small{display:none}.lang-toggle button{padding:5px 10px;font-size:12.5px}nav .wrap{gap:9px}}
+
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.reveal{opacity:1;transform:none}}
+
+/* --- Distribution fix only: original shape, balanced spacing, shorter PP images --- */
+.wrap{padding:0 20px}
+section{padding:52px 0}
+.pp-visuals{max-width:780px;margin-inline:auto}
+.pp-frame{max-width:300px;height:360px}
+.pp-shot{height:100%;object-fit:cover;object-position:top center}
+.pp-illus{height:100%;overflow:hidden;display:flex;flex-direction:column;justify-content:center;padding:20px 18px 16px}
+.pp-illus .warn{margin:14px auto 8px}
+.pp-illus .more{margin-top:10px}
+@media(max-width:760px){
+ .wrap{padding:0 18px}
+ section{padding:40px 0}
+ .hero{padding:38px 0 26px}
+ h1{font-size:36px;margin:18px 0 12px}
+ .lead{font-size:16.5px;line-height:1.65}
+ .cta{margin-top:22px;gap:10px}
+ .meta{margin-top:14px}
+ .phones{height:440px}
+ .phone{width:198px}
+ .grid{gap:14px;margin-top:24px}
+ .card{padding:20px 18px}
+ .card .ic{width:48px;height:48px;border-radius:15px;margin-bottom:12px}
+ .shots{gap:16px;padding:26px 2px 12px}
+ .shot{flex-basis:202px}
+ .shot .phone{width:202px}
+ .shot figcaption{margin-top:12px}
+ .steps{gap:14px;margin-top:24px}
+ .step{padding:20px 18px}
+ .step b.n{font-size:36px}
+ .pp-card{margin-top:22px;padding:24px 18px;border-radius:26px}
+ .pp-card h2{font-size:32px;margin-bottom:8px}
+ .pp-lead{line-height:1.65}
+ .pp-visuals{grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
+ .pp-frame{max-width:none;width:100%;height:238px;padding:7px;border-radius:26px}
+ .pp-shot{border-radius:20px}
+ .pp-illus{border-radius:20px;padding:14px 12px 10px}
+ .pp-illus .svc{font-size:10.5px}
+ .pp-illus h5{font-size:16px;margin:9px 0 10px}
+ .pp-illus .approw{padding:8px 11px;font-size:12.5px;gap:8px}
+ .pp-illus .appic{width:30px;height:30px;border-radius:8px}
+ .pp-illus .warn{width:32px;height:32px;margin:10px auto 6px;font-size:18px}
+ .pp-illus .may{font-size:12px}
+ .pp-illus .more{margin-top:8px;font-size:12px}
+ .pp-install{padding:10px 6px;font-size:13.5px;margin-top:8px}
+ .pp-ok{padding:5px;font-size:12.5px;margin-top:6px}
+ .pp-fig figcaption{margin-top:10px;font-size:13.5px;line-height:1.55}
+ .pp-grid{gap:12px;margin-top:18px}
+ .pp-box{padding:16px}
+ .pp-note{margin-top:12px;padding:14px 16px}
+ .dl{margin-top:32px!important;padding:32px 22px;gap:20px}
+ footer{padding:24px 0 32px}
+}
+@media(max-width:560px){
+ nav .wrap{gap:8px;height:60px}
+ .brand{font-size:15.5px}
+ .logo{width:38px;height:38px}
+ .btn-nav{font-size:13px;padding:6px 12px 6px 6px}
+ html[dir=rtl] .btn-nav{padding:6px 6px 6px 12px}
+ .lang-toggle button{padding:5px 9px}
+}
+
+/* --- Play Protect visuals recreated at the original crop size: 560 x 756 --- */
+.pp-visuals{max-width:540px;margin-inline:auto;gap:18px;align-items:start}
+.pp-frame{width:min(232px,100%);max-width:232px;height:auto;margin:0 auto;padding:7px;border-radius:28px}
+.pp-shot,.pp-illus{width:100%;height:auto;aspect-ratio:560/756}
+.pp-shot{object-fit:cover;object-position:center;border-radius:22px}
+.pp-illus{container-type:inline-size;overflow:hidden;display:flex;flex-direction:column;justify-content:center;padding:7% 6% 6%;border-radius:22px}
+.pp-illus .svc{font-size:3.4cqw;gap:1.8cqw}
+.pp-illus .svc svg{width:4.8cqw;height:4.8cqw}
+.pp-illus h5{font-size:6.2cqw;line-height:1.3;margin:4cqw 0 5cqw}
+.pp-illus .approw{padding:4cqw 6cqw;gap:3.5cqw;font-size:4.6cqw}
+.pp-illus .appic{width:11cqw;height:11cqw;border-radius:2.8cqw}
+.pp-illus .appic svg{width:7.5cqw;height:7.5cqw}
+.pp-illus .appic:after{width:5cqw;height:5cqw;font-size:3.4cqw;inset-inline-end:-1.5cqw;bottom:-1.5cqw}
+.pp-illus .warn{width:11cqw;height:11cqw;margin:5cqw auto 3cqw;font-size:6cqw;border-width:.55cqw}
+.pp-illus .may{font-size:4.2cqw;line-height:1.45}
+.pp-illus .more{margin-top:3.5cqw;font-size:4.2cqw;gap:2.2cqw}
+.pp-install{margin-top:4cqw;padding:3.6cqw 2cqw;font-size:4.8cqw;border-width:.55cqw}
+.pp-tap{inset-inline-end:9cqw;width:6cqw;height:6cqw;margin-top:-3cqw;border-width:.8cqw}
+.pp-tap:before{inset:-3.8cqw;border-width:.55cqw}
+.pp-ok{margin-top:1.5cqw;padding:2.5cqw;font-size:4.2cqw}
+@media(max-width:760px){
+ .pp-visuals{grid-template-columns:1fr 1fr;gap:12px}
+ .pp-frame{width:100%;max-width:none;height:auto;padding:6px;border-radius:24px}
+ .pp-shot,.pp-illus{border-radius:18px}
+}
+
+/* --- Header download removed: no horizontal overflow on phones --- */
+html,body{max-width:100%;overflow-x:clip}
+.wrap{width:100%}
+nav .wrap{min-width:0}
+.brand{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.lang-toggle{margin-inline-start:auto;flex:none}
+.hero{overflow:hidden}
+h1{overflow-wrap:break-word}
+.cta .btn{max-width:100%}
+.meta{overflow-wrap:break-word}
+@media(max-width:560px){
+ .brand{font-size:15px}
+ h1 .hl{white-space:normal}
+ .cta .btn{padding:13px 22px}
+}
+
+/* ===== v8: same site, nicer cards, more motion ===== */
+#progress{position:fixed;top:0;inset-inline-start:0;height:3px;width:0;background:linear-gradient(90deg,var(--blue),var(--orange));z-index:99;border-radius:0 3px 3px 0}
+nav{transition:box-shadow .35s}nav.scrolled{box-shadow:0 10px 30px rgba(20,19,18,.13)}
+.blob{animation:drift 11s ease-in-out infinite alternate}
+.b2{animation-duration:14s;animation-direction:alternate-reverse}
+@keyframes drift{from{transform:translate(0,0) scale(1)}to{transform:translate(-46px,34px) scale(1.12)}}
+.hero h1 .hl svg path{stroke-dasharray:220;stroke-dashoffset:220;animation:draw 1.1s .55s cubic-bezier(.2,.8,.2,1) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.badge{animation:pop .7s cubic-bezier(.2,1.4,.3,1)}
+@keyframes pop{from{opacity:0;transform:translateY(14px) scale(.92)}to{opacity:1;transform:none}}
+.hero .lead,.hero .cta,.hero .meta{animation:rise .85s cubic-bezier(.2,.8,.2,1)}
+.hero .lead{animation-delay:.12s}.hero .cta{animation-delay:.24s}.hero .meta{animation-delay:.36s}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+.phones{perspective:1100px}
+.phone{will-change:transform}
+.chip{animation:float 5.4s ease-in-out infinite}
+.c2{animation:float 6.4s ease-in-out infinite reverse}
+.chip .dot{animation:tick 2.6s ease-in-out infinite}
+@keyframes tick{0%,100%{transform:scale(1)}50%{transform:scale(1.18) rotate(-6deg)}}
+.marquee{overflow:hidden;border-block:1px solid var(--line);background:var(--paper);padding:13px 0;transform:rotate(-.6deg) scale(1.02)}
+.marquee .track{display:flex;gap:44px;width:max-content;animation:scrollx 26s linear infinite;font-weight:900;color:var(--blue-d);white-space:nowrap}
+.marquee span i{color:var(--orange);font-style:normal;margin-inline-end:44px}
+.marquee:hover .track{animation-play-state:paused}
+@keyframes scrollx{to{transform:translateX(-50%)}}
+[dir=rtl] .marquee .track{animation-name:scrollxR}
+@keyframes scrollxR{to{transform:translateX(50%)}}
+h1{margin-bottom:24px}h1 .hl svg{bottom:-4px}
+/* cards: gradient rim, cursor glow, tilt, icon life */
+.card,.step{border-radius:26px;background:linear-gradient(160deg,#FFFDF8,#F7F1E6);box-shadow:0 6px 18px rgba(20,19,18,.05);transform-style:preserve-3d;will-change:transform}
+.card:after,.step:after{content:"";position:absolute;inset:0;border-radius:inherit;background:radial-gradient(320px circle at var(--mx,50%) var(--my,50%),rgba(154,123,79,.16),transparent 65%);opacity:0;transition:opacity .35s;pointer-events:none}
+.card:hover:after,.step:hover:after{opacity:1}
+.card:hover{box-shadow:0 26px 46px rgba(20,19,18,.15)}
+.card .ic{animation:icfloat 4.6s ease-in-out infinite}
+.card:nth-child(2) .ic{animation-delay:.7s}.card:nth-child(3) .ic{animation-delay:1.4s}.card:nth-child(4) .ic{animation-delay:2.1s}
+@keyframes icfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+.step{position:relative;overflow:hidden;transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s}
+.step:hover{transform:translateY(-7px);box-shadow:0 24px 42px rgba(20,19,18,.14)}
+.step b.n{background:linear-gradient(160deg,var(--orange),#6E5233);-webkit-background-clip:text;background-clip:text;color:transparent;display:inline-block;transition:transform .4s cubic-bezier(.2,1.4,.3,1)}
+.step:hover b.n{transform:scale(1.22) rotate(-5deg)}
+.step:before{content:"";position:absolute;inset:auto 0 0 0;height:4px;background:linear-gradient(90deg,var(--orange),var(--blue));transform:scaleX(0);transform-origin:left;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.step:hover:before{transform:scaleX(1)}
+/* gallery */
+.shots{cursor:grab}.shots.dragging{cursor:grabbing;scroll-snap-type:none}
+.shot .phone{transition:transform .5s cubic-bezier(.2,.8,.2,1),box-shadow .5s}
+.shot:hover .phone{transform:translateY(-14px) rotate(-1.6deg);box-shadow:0 40px 64px rgba(20,19,18,.34)}
+.shot figcaption{transition:color .3s,transform .3s}.shot:hover figcaption{color:var(--blue);transform:translateY(-4px)}
+/* reveal: visible by default, animate in */
+.reveal{opacity:1;transform:none;transition:none}
+.reveal.in{animation:revealIn .85s cubic-bezier(.2,.8,.2,1)}
+@keyframes revealIn{from{transform:translateY(34px);filter:blur(5px)}to{transform:none;filter:none}}
+.btn{position:relative;overflow:hidden}
+.btn:active{transform:scale(.96)}
+.btn:after{content:"";position:absolute;top:0;bottom:0;width:42%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.4),transparent);transform:skewX(-18deg);transition:left .65s ease}
+.btn:hover:after{left:125%}
+.pp-card{transition:transform .4s cubic-bezier(.2,.8,.2,1),box-shadow .4s}
+.pp-card:hover{transform:translateY(-5px);box-shadow:0 34px 60px rgba(20,19,18,.15)}
+.dl-logo{animation:float 5.5s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+
+/* v9 mono + top cards */
+.logo{overflow:hidden;padding:0;background:#F1EFEA}
+.dl-logo{overflow:hidden;padding:0;background:#F1EFEA}
+.appic{overflow:hidden}
+.topcards{display:flex;gap:14px;flex-wrap:wrap;padding-top:22px;position:relative;z-index:5}
+.blackcard{flex:1 1 240px;display:flex;align-items:center;gap:14px;background:#141312;color:#fff;border-radius:20px;padding:16px 20px;box-shadow:0 18px 36px rgba(0,0,0,.22);transition:transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s}
+.blackcard:hover{transform:translateY(-4px);box-shadow:0 24px 44px rgba(0,0,0,.3)}
+.blackcard small{display:block;color:#CFCABB;font-weight:700;font-size:12.5px}
+.blackcard b{font-size:17px;font-weight:900}
+.bc-ic{width:42px;height:42px;flex:none;border-radius:13px;background:#fff;color:#141312;display:grid;place-items:center;font-size:19px}
+.bc-arrow{margin-inline-start:auto;color:#9A7B4F;font-weight:900;font-size:18px}
+.dl{background:linear-gradient(120deg,#141312,#000 55%,#2A2825 130%)!important;box-shadow:0 30px 60px rgba(0,0,0,.35)}
+.dl .btn{background:#fff;color:#141312}
+.pp-steps{padding-inline-start:20px}
+.pp-steps li{color:var(--muted);font-weight:600;line-height:1.7;font-size:14.5px}
+.pp-steps li+li{margin-top:5px}
+.btn{box-shadow:0 12px 26px rgba(0,0,0,.28)}
+.hero{padding-top:44px}
+@media(max-width:760px){.topcards{padding-top:16px}.blackcard{flex-basis:100%}}
+.dl:after{opacity:.25}
+
+/* v10 small footer cards */
+.footcards{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.smallcard{display:inline-flex;align-items:center;gap:9px;background:#141312;color:#fff!important;border-radius:14px;padding:9px 14px;font-size:13.5px;font-weight:800;box-shadow:0 10px 22px rgba(0,0,0,.18);transition:transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s;text-decoration:none!important}
+.smallcard:hover{transform:translateY(-2px);box-shadow:0 14px 28px rgba(0,0,0,.26)}
+.smallcard .sc-label{color:#CFCABB;font-weight:700}
+.smallcard .sc-ic{width:26px;height:26px;flex:none;display:grid;place-items:center}
+.smallcard .sc-shield{width:26px;height:26px;flex:none;border-radius:8px;background:#fff;color:#141312;display:grid;place-items:center;font-size:14px}
+@media(max-width:760px){.footcards{gap:8px}.smallcard{padding:8px 12px;font-size:13px}}
+
+/* ===== v11: Arabic stability + hide-on-scroll bar =====
+   Root causes removed: reveal filter:blur on whole sections, sticky
+   backdrop-filter, JS fractional-pixel tilt/parallax on text cards,
+   permanent will-change/preserve-3d layers, infinite paint animations
+   (box-shadow/background-position/left) and infinite float on text/images. */
+nav{background:#F1EFEA;backdrop-filter:none;-webkit-backdrop-filter:none;
+  transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+nav.nav-hidden{transform:translateY(-110%)}
+.blob{filter:none;animation:none;opacity:.32}
+.b2{opacity:.2}
+.phone,.card,.step{will-change:auto;transform-style:flat}
+.p1,.p2,.chip,.c1,.c2,.card .ic,.pp-shot,.dl-logo,.dl:before,.dl:after{animation:none}
+.chip .dot{animation:none}
+.dl{animation:none}
+.dl .btn{animation:none}
+.dl .btn:after{animation:none;display:none}
+.pp-frame.glow{animation:none}
+.pp-install{animation:none}
+.badge i{animation:none}
+.card,.step,.pp-card,.smallcard,.blackcard,.btn,.shot .phone,.shot figcaption{
+  transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .28s ease}
+.card:after,.step:after{display:none}
+@keyframes revealIn{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:translateY(0)}}
+.reveal.in{animation:revealIn .6s cubic-bezier(.2,.8,.2,1)}
+.btn:after{transition:transform .6s ease;transform:translateX(-220%) skewX(-18deg);left:0}
+.btn:hover:after{transform:translateX(320%) skewX(-18deg);left:0}
+/* hover motion only where a real pointer exists: no touch-hover jitter */
+@media(hover:none){
+  .card:hover,.step:hover,.pp-card:hover,.smallcard:hover,.blackcard:hover,
+  .btn:hover,.phone:hover,.shot:hover .phone,.shot:hover figcaption{transform:none}
+  .marquee .track{animation:none}
+}
+@media(hover:hover) and (pointer:fine){
+  .card:hover,.step:hover{transform:translateY(-5px)}
+  .pp-card:hover{transform:translateY(-3px)}
+  .shot:hover .phone{transform:translateY(-10px)}
+}
+
+/* v11b perf pass both languages: lighter shadows, soft blob via gradient not filter */
+.blob{background:radial-gradient(circle at 50% 50%,rgba(154,123,79,.34),rgba(154,123,79,0) 68%)}
+.b2{background:radial-gradient(circle at 50% 50%,rgba(20,19,18,.20),rgba(20,19,18,0) 68%)}
+.phone{box-shadow:0 16px 30px rgba(20,19,18,.24)}
+.chip{box-shadow:0 8px 18px rgba(20,19,18,.14)}
+.btn{box-shadow:0 8px 18px rgba(0,0,0,.22)}
+.btn:hover{box-shadow:0 10px 22px rgba(0,0,0,.24)}
+.card,.step{box-shadow:0 4px 12px rgba(20,19,18,.05)}
+.card:hover,.step:hover{box-shadow:0 12px 24px rgba(20,19,18,.11)}
+.pp-card{box-shadow:0 12px 26px rgba(20,19,18,.08)}
+.pp-card:hover{box-shadow:0 16px 30px rgba(20,19,18,.11)}
+.pp-frame{box-shadow:0 14px 28px rgba(20,19,18,.22)}
+.dl{box-shadow:0 16px 32px rgba(0,0,0,.26)}
+.smallcard{box-shadow:0 6px 14px rgba(0,0,0,.16)}
+.logo,.lang-toggle{box-shadow:0 4px 10px rgba(20,19,18,.08)}
+nav.scrolled{box-shadow:0 4px 14px rgba(20,19,18,.08)}
+.shot:hover .phone{box-shadow:0 20px 36px rgba(20,19,18,.26)}
+
+/* ===== v18: white base, stacked CTA both languages, Arabic underline, more motion ===== */
+body{background:var(--cream)}
+.cta{flex-direction:column;align-items:flex-start;gap:12px}
+html[dir=rtl] .cta{align-items:flex-start}
+h1 .hl{display:inline-block;white-space:nowrap}
+h1 .hl svg{bottom:-10px;height:14px;overflow:visible}
+.hero h1 .hl svg path{animation-duration:.8s;animation-delay:.15s}
+/* motion back, transform/opacity only */
+.p1{animation:float 6s ease-in-out infinite}
+.p2{animation:float 7s ease-in-out infinite reverse}
+.chip{animation:float 5.2s ease-in-out infinite}
+.c2{animation:float 6.2s ease-in-out infinite reverse}
+.chip .dot{animation:tick 2.6s ease-in-out infinite}
+.blob{animation:drift 12s ease-in-out infinite alternate}
+.b2{animation-duration:15s;animation-direction:alternate-reverse}
+.badge i{animation:pulse 1.8s infinite}
+.card .ic{animation:icfloat 4.6s ease-in-out infinite}
+.dl-logo{animation:float 5.5s ease-in-out infinite}
+.pp-illus .more .chev{animation:chevup 1.8s ease-in-out infinite}
+.pp-tap{animation:tapmove 1.9s ease-in-out infinite}
+.pp-tap:before{animation:tapring 1.9s ease-out infinite}
+.marquee .track{animation:scrollx 24s linear infinite}
+[dir=rtl] .marquee .track{animation-name:scrollxR}
+@media(hover:none){.marquee .track{animation:scrollx 24s linear infinite}[dir=rtl] .marquee .track{animation-name:scrollxR}}
+.shot .phone{transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.reveal.in{animation:revealIn .7s cubic-bezier(.2,.8,.2,1)}
+@media(max-width:560px){h1 .hl{white-space:nowrap}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}.hero h1 .hl svg path{stroke-dashoffset:0}}
+</style></head><body>
+<div id="progress"></div>
+<nav><div class="wrap"><span class="logo" aria-hidden="true"><img src="assets/logo.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block"></span><div class="brand"><span data-i18n="appName">UPP — Student Portal</span></div>
+<div class="links"><a href="#features" data-i18n="navFeatures">Features</a><a href="#screens" data-i18n="navScreens">Screens</a><a href="#install" data-i18n="navInstall">Install</a></div>
+<div class="lang-toggle" role="group" aria-label="Language / اللغة"><button type="button" data-lang="en">EN</button><button type="button" data-lang="ar">عربي</button></div>
+</div></nav>
+
+
+<header class="hero"><div class="blob b1"></div><div class="blob b2"></div><div class="wrap">
+<div>
+<h1 data-i18n-html="h1">Your whole university, <span class="hl">in one app<svg viewBox="0 0 200 12" preserveAspectRatio="none"><path d="M2 9 Q 60 2 100 7 T 198 5" stroke="#9A7B4F" stroke-width="5" fill="none" stroke-linecap="round"/></svg></span>.</h1>
+<p class="lead" data-i18n="lead">Grades, card, library and meals — one Progres login.</p>
+<div class="cta"><a class="btn" href="https://guelma-dev.github.io/upp/upp-0.9.33-384515c3.apk"><svg class="dl-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m6.5 10.5 5.5 5.5 5.5-5.5"/><path d="M4 20h16"/></svg> <span data-i18n="ctaDownload">Download the app</span></a><a class="btn ghost" href="#screens" data-i18n="ctaScreens">See the screens</a></div>
+</div>
+<div class="phones">
+<div class="phone p1"><img decoding="async" src="assets/home.jpg" alt="Home screen"></div>
+<div class="phone p2"><img decoding="async" src="assets/card.jpg" alt="Student card"></div>
+<div class="chip c1"><span class="dot">✓</span><span data-i18n="chipCard">Card ready</span></div>
+<div class="chip c2"><span class="dot">✓</span><span data-i18n="chipGrades">Grades &amp; calendar</span></div>
+</div></div></header>
+<div class="marquee" aria-hidden="true"><div class="track"><span>جامعتك كلها في تطبيق واحد<i>·</i></span><span>Your whole university in one app<i>·</i></span><span>نقاط · بطاقة · مكتبة<i>·</i></span><span>مجاني<i>·</i></span><span>جامعتك كلها في تطبيق واحد<i>·</i></span><span>Your whole university in one app<i>·</i></span><span>نقاط · بطاقة · مكتبة<i>·</i></span><span>مجاني<i>·</i></span><span>جامعتك كلها في تطبيق واحد<i>·</i></span><span>Your whole university in one app<i>·</i></span><span>نقاط · بطاقة · مكتبة<i>·</i></span><span>مجاني<i>·</i></span><span>جامعتك كلها في تطبيق واحد<i>·</i></span><span>Your whole university in one app<i>·</i></span><span>نقاط · بطاقة · مكتبة<i>·</i></span><span>مجاني<i>·</i></span></div></div>
+
+<section id="features"><div class="wrap reveal">
+<h2 data-i18n="featTitle">Everything in one place</h2>
+<div class="grid">
+<div class="card reveal"><div class="ic ic-blue"><svg viewBox="0 0 24 24" fill="none" stroke="#141312" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="16" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="m9 15.5 2 2 4-4.5" stroke="#9A7B4F"/></svg></div><h3 data-i18n="feat1h">Grades &amp; calendar</h3><p data-i18n="feat1p">Your transcript, continuous assessment and study calendar.</p></div>
+<div class="card reveal"><div class="ic ic-orange"><svg viewBox="0 0 24 24" fill="none" stroke="#6E5233" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.7A1.7 1.7 0 0 0 5 19.7Z"/><path d="M5 19.5A1.5 1.5 0 0 1 6.5 18H19v3H6.5A1.5 1.5 0 0 1 5 19.5Z"/><path d="M9 7.5h6" stroke="#9A7B4F"/></svg></div><h3 data-i18n="feat2h">Card &amp; library</h3><p data-i18n="feat2p">Student card ready, library and Scribd search, reading in the app.</p></div>
+<div class="card reveal"><div class="ic ic-green"><svg viewBox="0 0 24 24" fill="none" stroke="#8C6A48" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5 12 4l9 5.5"/><path d="M5.5 11v7M10 11v7M14 11v7M18.5 11v7"/><path d="M3.5 20.5h17" stroke="#9A7B4F"/></svg></div><h3 data-i18n="feat3h">PMS for Guelma students</h3><p data-i18n="feat3p">«My University» on Guelma's PMS. Everything else, for every student.</p></div>
+<div class="card reveal"><div class="ic ic-red"><svg viewBox="0 0 24 24" fill="none" stroke="#141312" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16v-5a6 6 0 1 1 12 0v5l1.6 3.2a.8.8 0 0 1-.7 1.2H5.1a.8.8 0 0 1-.7-1.2Z"/><path d="M10 20a2.2 2.2 0 0 0 4 0" stroke="#9A7B4F"/></svg></div><h3 data-i18n="feat4h">Meals &amp; notifications</h3><p data-i18n="feat4p">Book your meals, and get notified when something new lands.</p></div>
+</div></div></section>
+
+<section id="screens" style="padding-top:10px"><div class="wrap reveal">
+<h2 data-i18n="screensTitle">Inside the app</h2>
+<div class="shots">
+<figure class="shot"><div class="phone"><img decoding="async" src="assets/home.jpg" alt="Home"></div><figcaption data-i18n="capHome">Home</figcaption></figure>
+<figure class="shot"><div class="phone"><img decoding="async" src="assets/card.jpg" alt="Student card"></div><figcaption data-i18n="capCard">Student card</figcaption></figure>
+<figure class="shot"><div class="phone"><img decoding="async" src="assets/points.jpg" alt="Grades"></div><figcaption data-i18n="capPoints">Grades</figcaption></figure>
+<figure class="shot"><div class="phone"><img decoding="async" src="assets/calendar.jpg" alt="Calendar"></div><figcaption data-i18n="capCalendar">Calendar</figcaption></figure>
+<figure class="shot"><div class="phone"><img decoding="async" src="assets/pms.jpg" alt="PMS"></div><figcaption data-i18n="capPms">PMS</figcaption></figure>
+<figure class="shot"><div class="phone"><img decoding="async" src="assets/services.jpg" alt="Services"></div><figcaption data-i18n="capServices">Services</figcaption></figure>
+</div></div></section>
+
+<section id="install" style="padding-top:10px"><div class="wrap reveal">
+<h2 data-i18n="installTitle">Install in a minute</h2>
+<div class="steps">
+<div class="step"><b class="n">1</b><h3 data-i18n="step1h">Download</h3><p data-i18n="step1p">Download the APK file.</p></div>
+<div class="step"><b class="n">2</b><h3 data-i18n="step2h">Allow install</h3><p data-i18n="step2p">Open it and allow installation from your browser.</p></div>
+<div class="step"><b class="n">3</b><h3 data-i18n="step3h">Sign in</h3><p data-i18n="step3p">Registration number and Progres password. Done.</p></div>
 </div>
 
-<section class="screen" id="login">
- <div class="login-inner" id="loginInner">
-  <div class="login-top">
-    <svg class="waves wave-beige" viewBox="0 0 480 320" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M0 0h480v222c-72 58-152 74-238 42C158 232 88 166 0 150z" fill="#d8d2c4"/>
-    </svg>
-    <svg class="waves wave-black" viewBox="0 0 480 320" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M0 0h480v190c-68 54-144 68-226 36C170 194 94 130 0 118z" fill="#141311"/>
-    </svg>
-    <div class="login-logo" aria-hidden="true">
-      <svg viewBox="0 0 120 120" fill="none" stroke="#141311" stroke-width="13" stroke-linecap="round"><path d="M32 28v36a28 28 0 0 0 56 0V28"/><circle cx="60" cy="58" r="7" fill="#141311" stroke="none"/></svg>
+<article class="pp-card" id="play-protect" aria-labelledby="pp-title">
+  <div class="pp-head">
+    <span class="pp-shield" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#141312" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 5.7v5.1c0 4.5 2.8 7.8 7 9.7 4.2-1.9 7-5.2 7-9.7V5.7Z"/><path d="m9 11.8 2.1 2.1 4-4.3" stroke="#9A7B4F"/></svg></span>
+    <div>
+      <h2 id="pp-title" data-i18n="ppTitle">If a warning appears</h2>
+      <p class="pp-lead" data-i18n="ppLead">Normal for apps outside Google Play. Here is why, and how to install.</p>
     </div>
-    <h1>بوابة الطالب</h1>
-    <p>أهلاً بعودتك</p>
   </div>
-  <div class="login-err" id="loginErr"></div>
-  <form id="loginForm" novalidate>
-    <div class="field" id="fieldUser">
-      <label for="loginUser">رقم التسجيل</label>
-      <div class="inputrow"><span class="fic" data-ic="idcard"></span><input id="loginUser" inputmode="numeric" autocomplete="username"></div>
+
+  <div class="pp-visuals">
+    <figure class="pp-fig">
+      <div class="pp-frame glow"><div class="pp-illus" data-canvas="560x756" role="img" aria-label="Play Protect warning">
+        <div class="svc"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#D8D8DC" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 5.7v5.1c0 4.5 2.8 7.8 7 9.7 4.2-1.9 7-5.2 7-9.7V5.7Z"/></svg><span data-i18n="ppSvc">Google Play Protect</span></div>
+        <h5 data-i18n="ppIllusTitle">Harmful app blocked</h5>
+        <div class="approw"><span class="appic"><img src="assets/logo.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block"></span><span data-i18n="appName">UPP — Student Portal</span></div>
+        <div class="warn">!</div>
+        <p class="may" data-i18n="ppMay">This app may be harmful.</p>
+        <p class="more"><span class="chev">⌃</span><span data-i18n="ppMore">More details</span></p>
+        <button class="pp-ok" type="button" data-i18n="ppOk">OK</button>
+      </div></div>
+      <figcaption><span data-i18n="ppFig1">1 · Play Protect warning</span></figcaption>
+    </figure>
+    <figure class="pp-fig">
+      <div class="pp-frame"><div class="pp-illus" data-canvas="560x756" role="img" aria-label="More details, then Install anyway">
+        <div class="svc"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#D8D8DC" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 5.7v5.1c0 4.5 2.8 7.8 7 9.7 4.2-1.9 7-5.2 7-9.7V5.7Z"/></svg><span data-i18n="ppSvc">Google Play Protect</span></div>
+        <h5 data-i18n="ppIllusTitle">Harmful app blocked</h5>
+        <div class="approw"><span class="appic"><img src="assets/logo.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block"></span><span data-i18n="appName">UPP — Student Portal</span></div>
+        <div class="warn">!</div>
+        <p class="may" data-i18n="ppMay">This app may be harmful.</p>
+        <p class="more"><span class="chev">⌃</span><span data-i18n="ppMore">More details</span></p>
+        <button class="pp-install" type="button"><span data-i18n="ppInstallAnyway">Install anyway</span><span class="pp-tap" aria-hidden="true"></span></button>
+        <button class="pp-ok" type="button" data-i18n="ppOk">OK</button>
+      </div></div>
+      <figcaption><span data-i18n="ppFig2">2 · More details, then Install anyway</span></figcaption>
+    </figure>
+  </div>
+
+  <div class="pp-grid">
+    <div class="pp-box">
+      <h4 data-i18n="ppWhyH">Why the warning?</h4>
+      <p data-i18n="ppWhyP">The app is not published on Google Play and Google has not verified it. That is why Play Protect may warn you. It does not mean the app is harmful — and Google has not certified it safe either. Your call.</p>
     </div>
-    <div class="field" id="fieldPass">
-      <label for="loginPass">كلمة السر</label>
-      <div class="inputrow"><span class="fic" data-ic="lock"></span><input id="loginPass" type="password" autocomplete="current-password"><button type="button" class="eye" id="eyeBtn" data-ic="eye" aria-label="إظهار كلمة السر"></button></div>
+    <div class="pp-box">
+      <h4 data-i18n="ppHowH">How to install</h4>
+      <ol class="pp-steps">
+        <li data-i18n="ppS1">Download the APK from this page.</li>
+        <li data-i18n="ppS2">Open the file. Allow install from your browser if asked.</li>
+        <li data-i18n="ppS3">If Play Protect warns: tap «More details», then «Install anyway».</li>
+        <li data-i18n="ppS4">Done. Sign in with your Progres account.</li>
+      </ol>
     </div>
-    <div class="login-row">
-      <button type="button" class="remember" id="rememberBtn" aria-pressed="true"><span class="check on" id="rememberSwitch"></span>تذكرني</button>
-    </div>
-    <button class="login-btn" id="loginBtn" type="submit">تسجيل الدخول</button>
-  </form>
-  <button class="demo-link" onclick="enterDemo()">معاينة</button>
- </div>
-</section>
-
-
-<section class="screen" id="home">
-  <div class="demo-badge" id="demoBadge">معاينة</div>
-  <div class="update-card" id="updateCard"><b id="updateTitle">تحديث جديد</b><p id="updateNotes"></p><div class="rowbtns"><button class="go" id="updateGo">تحديث</button><button class="later" id="updateLater">لاحقاً</button></div></div>
-  <div class="head">
-    <div><div class="date" data-ic="calendar">الأحد 27 ديسمبر</div><h1>أهلاً محمد</h1></div>
-    <button class="iconbtn" data-ic="bell" aria-label="الإشعارات"><span class="dot"></span></button>
   </div>
-  <div class="pillbar" data-ic="clock">4 حصص اليوم</div>
-  <div class="hero">
-    <svg class="arch" viewBox="0 0 200 160" fill="#fff"><path d="M100 6c4 14 34 26 44 52 6 16 6 34 6 52H50c0-18 0-36 6-52C66 32 96 20 100 6z"/><rect x="34" y="112" width="132" height="48" rx="4"/></svg>
-    <span class="badge" data-ic="spark">الحصة القادمة</span>
-    <div class="time">08:00</div>
-    <h2>مقدمة في الذكاء الاصطناعي</h2>
-    <div class="meta"><span data-ic="book">محاضرة</span><span data-ic="pin">القاعة H2.7</span><span data-ic="user">نوار فيصل</span></div>
-    <hr>
-    <button class="cta" onclick="show('schedule')">عرض الرزنامة <span data-ic="chev"></span></button>
-  </div>
-  <div class="sec"><h3>حصص اليوم</h3><span>4 حصص</span></div>
-  <div class="list" id="todayList"></div>
-  <div class="sec"><h3>وصول سريع</h3></div>
-  <div class="list">
-    <button class="row" onclick="show('services')"><span class="ic" data-ic="grid"></span><span class="tx"><b>كل الخدمات</b></span><span class="chev" data-ic="chev"></span></button>
-    <button class="row" onclick="show('subjects')"><span class="ic" data-ic="layers"></span><span class="tx"><b>المواد والمعاملات</b></span><span class="chev" data-ic="chev"></span></button>
-    <button class="row" onclick="show('calc')"><span class="ic" data-ic="calc"></span><span class="tx"><b>حاسبة المعدل</b></span><span class="chev" data-ic="chev"></span></button>
-    <button class="row" onclick="show('library')"><span class="ic" data-ic="library"></span><span class="tx"><b>المكتبة</b></span><span class="chev" data-ic="chev"></span></button>
-  </div>
-</section>
+</article>
 
-<section class="screen" id="services">
-  <div class="title">الخدمات</div>
-  <div class="sec"><h3>النتائج الدراسية</h3></div>
-  <div class="list">
-    <button class="row" onclick="soon('علامات الامتحانات','file')"><span class="ic" data-ic="file"></span><span class="tx"><b>علامات الامتحانات</b></span><span class="chev" data-ic="chev"></span></button>
-    <button class="row" onclick="soon('التقييم المستمر','pen')"><span class="ic" data-ic="pen"></span><span class="tx"><b>التقييم المستمر</b></span><span class="chev" data-ic="chev"></span></button>
-    <button class="row" onclick="show('calc')"><span class="ic" data-ic="calc"></span><span class="tx"><b>حاسبة المعدل</b></span><span class="chev" data-ic="chev"></span></button>
-    <button class="row" onclick="soon('الديون','wallet')"><span class="ic" data-ic="wallet"></span><span class="tx"><b>الديون</b></span><span class="chev" data-ic="chev"></span></button>
-  </div>
-  <div class="sec"><h3>الحياة الجامعية</h3></div>
-  <div class="list">
-    <button class="row" onclick="soon('الوجبات','food')"><span class="ic" data-ic="food"></span><span class="tx"><b>الوجبات</b></span><span class="chev" data-ic="chev"></span></button>
-    <button class="row" onclick="soon('النقل الحي','bus')"><span class="ic" data-ic="bus"></span><span class="tx"><b>النقل الحي</b></span><span class="chev" data-ic="chev"></span></button>
-    <button class="row" onclick="soon('الامتحانات','calendar')"><span class="ic" data-ic="calendar"></span><span class="tx"><b>الامتحانات</b></span><span class="chev" data-ic="chev"></span></button>
-    <button class="row" onclick="show('percent')"><span class="ic" data-ic="percent"></span><span class="tx"><b>النسب المئوية للمقاييس</b></span><span class="chev" data-ic="chev"></span></button>
-    <button class="row" onclick="soon('جامعتي، قالمة','building')"><span class="ic" data-ic="building"></span><span class="tx"><b>جامعتي، قالمة</b></span><span class="chev" data-ic="chev"></span></button>
-  </div>
-  <div class="sec"><h3>الملف الجامعي</h3></div>
-  <div class="list">
-    <button class="row" onclick="soon('ملفي الشامل','idcard')"><span class="ic" data-ic="idcard"></span><span class="tx"><b>ملفي الشامل</b></span><span class="chev" data-ic="chev"></span></button>
-    <button class="row" onclick="soon('تسجيلاتي','file')"><span class="ic" data-ic="file"></span><span class="tx"><b>تسجيلاتي</b></span><span class="chev" data-ic="chev"></span></button>
-    <button class="row" onclick="soon('المجموعة والفوج','users')"><span class="ic" data-ic="users"></span><span class="tx"><b>المجموعة والفوج</b></span><span class="chev" data-ic="chev"></span></button>
-    <button class="row" onclick="soon('العطلة الأكاديمية','plane')"><span class="ic" data-ic="plane"></span><span class="tx"><b>العطلة الأكاديمية</b></span><span class="chev" data-ic="chev"></span></button>
-    <button class="row" onclick="soon('لوحة التحكم','settings')"><span class="ic" data-ic="settings"></span><span class="tx"><b>لوحة التحكم</b></span><span class="chev" data-ic="chev"></span></button>
-  </div>
-</section>
+<div class="dl" style="margin-top:44px"><div style="flex:1;min-width:240px;position:relative;z-index:2">
+<div class="dl-head"><span class="dl-logo" aria-hidden="true"><img src="assets/logo.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block"></span><h2 data-i18n="appName">UPP — Student Portal</h2></div><p data-i18n="dlMeta">Version 0.9.33 · Android · 2.5 MB</p></div>
+<a class="btn" href="https://guelma-dev.github.io/upp/upp-0.9.33-384515c3.apk"><svg class="dl-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m6.5 10.5 5.5 5.5 5.5-5.5"/><path d="M4 20h16"/></svg> <span data-i18n="dlApk">Download APK</span></a></div>
+</div></section>
 
-<section class="screen" id="soon">
-  <button class="back" onclick="show('services')"><span data-ic="chev"></span>الخدمات</button>
-  <div class="empty"><div class="ic" id="soonIc"></div><b id="soonTitle"></b><p>قريباً</p></div>
-</section>
+<footer><div class="wrap footcards"><a class="smallcard" href="https://t.me/vmw23" target="_blank" rel="noopener"><span class="sc-ic"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#141312"/><path fill="#fff" transform="translate(2.6 2.6) scale(.783)" d="M16.906 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg></span><span class="sc-label" data-i18n="createdBy">Developer:</span><b dir="ltr">@vmw23</b></a><a class="smallcard" href="https://guelma-dev.github.io/upp/upp-0.9.33-384515c3.apk"><span class="sc-shield">↓</span><span data-i18n="dlApk">Download APK</span></a></div></footer>
+<script>
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.12});
+document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+const cio=new IntersectionObserver(es=>es.forEach((e,i)=>{if(e.isIntersecting){setTimeout(()=>e.target.classList.add('in'),i*110);cio.unobserve(e.target)}}),{threshold:.15});
+document.querySelectorAll('.grid .card').forEach(el=>cio.observe(el));
 
-<section class="screen" id="grades">
-  <div class="title">كشف النقاط</div>
-  <select class="select"><option>السنة الحالية</option></select>
-  <div class="empty"><div class="ic" data-ic="hourglass"></div><b>لا توجد نقاط منشورة بعد</b></div>
-</section>
+</script>
+<script>
+const I18N={
+en:{title:"UPP — Student Portal for University Students in Algeria",appName:"UPP — Student Portal",navFeatures:"Features",navScreens:"Screens",navInstall:"Install",h1:'Your whole university,<br><span class="hl">in one app<svg viewBox="0 0 200 12" preserveAspectRatio="none"><path d="M2 9 Q 60 2 100 7 T 198 5" stroke="#9A7B4F" stroke-width="5" fill="none" stroke-linecap="round"/></svg></span>.',
+lead:"Grades, card, library and meals — one Progres login.",
+ctaDownload:"Download the app",ctaScreens:"See the screens",chipCard:"Card ready",chipGrades:"Grades & calendar",
+featTitle:"Everything in one place",
+feat1h:"Grades & calendar",feat1p:"Your transcript, continuous assessment and study calendar.",
+feat2h:"Card & library",feat2p:"Student card ready, library and Scribd search, reading in the app.",
+feat3h:"PMS for Guelma students",feat3p:"The PMS section is for Guelma University students. Everything else, for every student.",
+feat4h:"Meals & notifications",feat4p:"Book your meals, and get notified when something new lands.",
+screensTitle:"Inside the app",
+capHome:"Home",capCard:"Student card",capPoints:"Grades",capCalendar:"Calendar",capPms:"PMS",capServices:"Services",
+installTitle:"Install in a minute",
+step1h:"Download",step1p:"Download the APK file.",
+step2h:"Allow install",step2p:"Open it and allow installation from your browser.",
+step3h:"Sign in",step3p:"Registration number and Progres password. Done.",
+ppTitle:"If a warning appears",
+ppLead:"Normal for apps outside Google Play. Here is why, and how to install.",
+ppFig1:"1 · Play Protect warning",
+ppFig2:"2 · More details, then Install anyway",
+ppSvc:"Google Play Protect",ppIllusTitle:"Harmful app blocked",ppMay:"This app may be harmful.",ppMore:"More details",
+ppInstallAnyway:"Install anyway",ppOk:"OK",
+dlMeta:"Version 0.9.33 · Android · 2.5 MB",dlApk:"Download APK",createdBy:"Developer:",ppWhyH:"Why the warning?",ppWhyP:"The app is not published on Google Play and Google has not verified it. That is why Play Protect may warn you. It does not mean the app is harmful — and Google has not certified it safe either. Your call.",ppHowH:"How to install",ppS1:"Download the APK from this page.",ppS2:"Open the file. Allow install from your browser if asked.",ppS3:"If Play Protect warns: tap More details, then Install anyway.",ppS4:"Done. Sign in with your Progres account."},
+ar:{title:"بوابة الطالب UPP — لطلبة الجامعات في الجزائر",appName:"بوابة الطالب — UPP",navFeatures:"المميزات",navScreens:"الشاشات",navInstall:"التثبيت",h1:'جامعتك كلها،<br><span class="hl">في تطبيق واحد<svg viewBox="0 0 200 12" preserveAspectRatio="none"><path d="M2 9 Q 60 2 100 7 T 198 5" stroke="#9A7B4F" stroke-width="5" fill="none" stroke-linecap="round"/></svg></span>.',
+lead:"نقاطك وبطاقتك ومكتبتك ووجباتك، بحساب بروغرس واحد.",
+ctaDownload:"نزّل التطبيق",ctaScreens:"شاهد الشاشات",chipCard:"البطاقة جاهزة",chipGrades:"النقاط والتقويم",
+featTitle:"كل شيء في مكان واحد",
+feat1h:"النقاط والتقويم",feat1p:"كشف النقاط والتقييم المستمر وتقويمك الدراسي.",
+feat2h:"البطاقة والمكتبة",feat2p:"بطاقة الطالب جاهزة، والمكتبة وبحث سكريبد والقراءة داخل التطبيق.",
+feat3h:"PMS لطلبة قالمة",feat3p:"قسم PMS خاص بطلبة جامعة قالمة، وباقي الأقسام لكل الطلبة.",
+feat4h:"الوجبات والإشعارات",feat4p:"احجز وجباتك، وتصلك الإشعارات عند كل جديد.",
+screensTitle:"داخل التطبيق",
+capHome:"الرئيسية",capCard:"بطاقة الطالب",capPoints:"النقاط",capCalendar:"التقويم",capPms:"PMS",capServices:"الخدمات",
+installTitle:"التثبيت في دقيقة",
+step1h:"التنزيل",step1p:"نزّل ملف APK.",
+step2h:"السماح بالتثبيت",step2p:"افتحه واسمح بالتثبيت من المتصفح.",
+step3h:"سجّل دخولك",step3p:"رقم التسجيل وكلمة سر بروغرس. انتهى.",
+ppTitle:"إذا ظهر تحذير",
+ppLead:"عادي للتطبيقات خارج Google Play. هنا السبب، وطريقة التثبيت.",
+ppFig1:"1 · تحذير Play Protect",
+ppFig2:"2 · مزيد من التفاصيل، ثم التثبيت على أي حال",
+ppSvc:"خدمة Google Play للحماية",ppIllusTitle:"تم حظر تطبيق ضار",ppMay:"قد يكون هذا التطبيق ضارًا.",ppMore:"مزيد من التفاصيل",
+ppInstallAnyway:"التثبيت على أي حال",ppOk:"حسنًا",
+dlMeta:"الإصدار 0.9.33 · أندرويد · 2.5 ميغا",dlApk:"تنزيل APK",createdBy:"المطور:",ppWhyH:"علاش التحذير؟",ppWhyP:"التطبيق مش منشور في Google Play وGoogle ما تحققتش منو، على ذاك Play Protect يقدر يحذّرك. ذا ما يعنيش أن التطبيق ضار، وGoogle ما اعتمدتوش آمن ثاني. القرار لك.",ppHowH:"طريقة التثبيت",ppS1:"نزّل ملف APK من ذي الصفحة.",ppS2:"افتح الملف، واسمح بالتثبيت من المتصفح إذا طلب.",ppS3:"إذا حذّر Play Protect: اضغط «مزيد من التفاصيل» ثم «التثبيت على أي حال».",ppS4:"انتهى. سجّل بحساب بروغرس."}
+};
+function setLang(lang){
+  const d=I18N[lang]||I18N.en;
+  document.documentElement.lang=lang;
+  document.documentElement.dir=(lang==='ar')?'rtl':'ltr';
+  document.title=d.title;
+  document.querySelectorAll('[data-i18n]').forEach(el=>{const k=el.getAttribute('data-i18n');if(d[k]!==undefined)el.textContent=d[k];});
+  document.querySelectorAll('[data-i18n-html]').forEach(el=>{const k=el.getAttribute('data-i18n-html');if(d[k]!==undefined)el.innerHTML=d[k];});
+  document.querySelectorAll('[data-alt-en]').forEach(el=>{el.alt=(lang==='ar')?el.getAttribute('data-alt-ar'):el.getAttribute('data-alt-en');});
+  document.querySelectorAll('.lang-toggle button').forEach(b=>b.classList.toggle('active',b.getAttribute('data-lang')===lang));
+  try{localStorage.setItem('upp-lang',lang);}catch(e){}
+}
+document.querySelectorAll('.lang-toggle button').forEach(b=>b.addEventListener('click',()=>setLang(b.getAttribute('data-lang'))));
+(function(){let saved=null;try{saved=localStorage.getItem('upp-lang');}catch(e){}
+  const initial=(saved==='ar'||saved==='en')?saved:((navigator.language||'').toLowerCase().startsWith('ar')?'ar':'en');
+  setLang(initial);})();
+</script>
 
-<section class="screen" id="schedule">
-  <div class="title">الرزنامة الأسبوعية</div><p class="sub">السداسي 3</p>
-  <div class="days"><button class="on">الأحد</button><button>الاثنين</button><button>الثلاثاء</button><button>الأربعاء</button><button>الخميس</button></div>
-  <div id="classList"></div>
-</section>
-
-<section class="screen" id="subjects">
-  <div class="title">المواد والمعاملات</div><p class="sub">السداسي الأول</p>
-  <div class="list" id="subjectList"></div>
-  <div class="sec"><h3>السداسي الثاني</h3></div>
-  <div class="empty"><div class="ic" data-ic="layers"></div><b>لا توجد مواد بعد</b></div>
-</section>
-
-<section class="screen" id="calc">
-  <button class="back" onclick="show('services')"><span data-ic="chev"></span>الخدمات</button>
-  <div class="title">حاسبة المعدل</div>
-  <div class="result"><small>المعدل</small><div class="num" id="avgNum">--</div><p id="avgNote"></p></div>
-  <div class="list" id="calcList"></div>
-</section>
-
-<section class="screen" id="percent">
-  <button class="back" onclick="show('services')"><span data-ic="chev"></span>الخدمات</button>
-  <div class="title">النسب المئوية للمقاييس</div>
-  <div class="list" id="percentList"></div>
-</section>
-
-<section class="screen" id="card">
-  <div class="title">بطاقة الطالب</div>
-  <div class="sid-rotbox"><div class="sid-card" id="sidCard" onclick="this.classList.toggle('is-flipped')" role="button" aria-label="اقلب البطاقة">
-<div class="sid-face sid-front"><img class="sid-bg" src="assets/carte-front.jpg" alt="">
-<div class="sid-head28"><div class="sid-unititle">طالب جامعي</div></div>
-<div class="sid-body50"><span class="sid-photocol"><span class="sid-photo"><span class="sid-avatar">م</span></span></span>
-<div class="sid-fields"><div class="sid-row"><span class="sid-lbl">اللقب</span><span class="sid-val"><span dir="ltr">BRAHIMI</span><span>براهيمي</span></span></div>
-<div class="sid-row"><span class="sid-lbl">الاسم</span><span class="sid-val"><span dir="ltr">Mohamed</span><span>محمد</span></span></div>
-<div class="sid-row"><span class="sid-lbl">تاريخ و مكان الميلاد</span><span class="sid-val"><span>قالمة</span></span></div>
-<div class="sid-row"><span class="sid-lbl">الميدان</span><span class="sid-val"><span>علوم اقتصادية و التسيير و علوم تجارية</span></span></div>
-<div class="sid-row"><span class="sid-lbl">الفرع</span><span class="sid-val"><span>علوم مالية ومحاسبة</span></span></div></div>
-<div class="sid-qrcol"><div class="sid-qr"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 3h7v7H3zM5 5v3h3V5zM14 3h7v7h-7zM16 5v3h3V5zM3 14h7v7H3zM5 16v3h3v-3zM14 14h3v3h-3zM20 14h1v3h-1zM14 20h3v1h-3zM18 18h3v3h-3z"/></svg></div></div></div>
-<div class="sid-foot12"><span class="sid-reg" dir="ltr">UN2401••••••••</span><span class="sid-year">السنة الجامعية 2026/2027</span></div></div>
-<div class="sid-face sid-backface"><img class="sid-bg" src="assets/carte-back.jpg" alt="">
-<div class="sid-head28"><div class="sid-unititle">طالب جامعي</div></div>
-<div class="sid-body50"><span class="sid-photocol"><span class="sid-photo"><span class="sid-avatar">م</span></span></span>
-<div class="sid-fields"><div class="sid-row"><span class="sid-lbl">اللقب</span><span class="sid-val"><span dir="ltr">BRAHIMI</span><span>براهيمي</span></span></div>
-<div class="sid-row"><span class="sid-lbl">الاسم</span><span class="sid-val"><span dir="ltr">Mohamed</span><span>محمد</span></span></div>
-<div class="sid-row"><span class="sid-lbl">تاريخ و مكان الميلاد</span><span class="sid-val"><span>قالمة</span></span></div>
-<div class="sid-row"><span class="sid-lbl">الميدان</span><span class="sid-val"><span>علوم اقتصادية و التسيير و علوم تجارية</span></span></div>
-<div class="sid-row"><span class="sid-lbl">الفرع</span><span class="sid-val"><span>علوم مالية ومحاسبة</span></span></div></div>
-<div class="sid-qrcol"><div class="sid-qr"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 3h7v7H3zM5 5v3h3V5zM14 3h7v7h-7zM16 5v3h3V5zM3 14h7v7H3zM5 16v3h3v-3zM14 14h3v3h-3zM20 14h1v3h-1zM14 20h3v1h-3zM18 18h3v3h-3z"/></svg></div></div></div>
-<div class="sid-foot12"><span class="sid-reg" dir="ltr">UN2401••••••••</span><span class="sid-year">السنة الجامعية 2026/2027</span></div></div>
-</div></div>
-  
-</section>
-
-<section class="screen" id="library">
-  <div class="title">المكتبة الرقمية</div>
-  <div class="chips"><button class="on">الدروس المفتوحة</button><button>سكريبد</button></div>
-  <input class="search" placeholder="بحث">
-  <div class="sec"><h3>المستودع</h3></div>
-  <div class="list">
-    <button class="row"><span class="ic" data-ic="building"></span><span class="tx"><b>مستودع تيزي وزو</b></span><span class="chev" data-ic="chev"></span></button>
-    <button class="row"><span class="ic" data-ic="grad"></span><span class="tx"><b>مستودع التكوين المتواصل UFC</b></span><span class="chev" data-ic="chev"></span></button>
-  </div>
-  <div class="sec"><h3>التخصص أو المقياس</h3></div>
-  <div class="chips"><button>اقتصاد</button><button>محاسبة</button><button>قانون</button><button>تسيير</button><button>الإعلام والاتصال</button><button>علم الاجتماع</button><button>إعلام آلي</button><button>رياضيات</button><button>جذع مشترك</button></div>
-</section>
-
-<section class="screen" id="account">
-  <div class="title">حسابي</div>
-  <div class="profile"><div class="avatar" data-ic="userbig"></div><div><b>محمد براهيمي</b><small>علوم مالية ومحاسبة</small></div></div>
-  <div class="sec"><h3>الإشعارات</h3></div>
-  <div class="list">
-    <div class="row"><span class="ic" data-ic="bell"></span><span class="tx"><b>الإشعارات</b></span><button class="switch on" onclick="this.classList.toggle('on')" aria-label="الإشعارات"></button></div>
-    <div class="row"><span class="ic" data-ic="food"></span><span class="tx"><b>الحجز التلقائي للوجبات</b></span><button class="switch" onclick="this.classList.toggle('on')" aria-label="الحجز التلقائي"></button></div>
-    <div class="row"><span class="ic" data-ic="grad"></span><span class="tx"><b>تذكير المحاضرات</b></span><button class="switch on" onclick="this.classList.toggle('on')" aria-label="تذكير المحاضرات"></button></div>
-    <div class="row"><span class="ic" data-ic="calendar"></span><span class="tx"><b>تذكير الامتحانات</b></span><button class="switch on" onclick="this.classList.toggle('on')" aria-label="تذكير الامتحانات"></button></div>
-  </div>
-  <div class="list">
-    <button class="row"><span class="ic" data-ic="info"></span><span class="tx"><b>الإصدار</b></span><span class="chip soft">0.1.0</span></button>
-    <button class="row" onclick="logout()"><span class="ic" data-ic="logout"></span><span class="tx"><b class="danger">تسجيل الخروج</b></span></button>
-  </div>
-  
-</section>
-
-<nav id="nav">
-  <button class="on" data-s="home" onclick="show('home')"><span data-ic="home"></span>الرئيسية</button>
-  <button data-s="grades" onclick="show('grades')"><span data-ic="chart"></span>النقاط</button>
-  <button data-s="card" onclick="show('card')"><span data-ic="idcard"></span>البطاقة</button>
-  <button data-s="library" onclick="show('library')"><span data-ic="library"></span>المكتبة</button>
-  <button data-s="account" onclick="show('account')"><span data-ic="user"></span>حسابي</button>
-</nav>
-
-
-<script src="js/icons.js"></script>
-<script src="js/api.js"></script>
-<script src="js/app.js"></script>
-</body>
-</html>
+<script>
+(function(){
+var rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+var nav=document.querySelector('nav'),prog=document.getElementById('progress');
+var b1=document.querySelector('.b1'),b2=document.querySelector('.b2');
+var p1=document.querySelector('.p1'),p2=document.querySelector('.p2');
+var ticking=false;
+var lastY=scrollY;
+function onScroll(){
+  var y=scrollY,h=document.documentElement.scrollHeight-innerHeight;
+  prog.style.width=(h>0?Math.round(y/h*innerWidth):0)+'px';
+  nav.classList.toggle('scrolled',y>10);
+  /* hide bar scrolling down, show scrolling up / near top */
+  if(y>140&&y>lastY+4)nav.classList.add('nav-hidden');
+  else if(y<lastY-4||y<=140)nav.classList.remove('nav-hidden');
+  lastY=y;
+  ticking=false;
+}
+addEventListener('scroll',function(){if(!ticking){ticking=true;requestAnimationFrame(onScroll)}},{passive:true});onScroll();
+/* staggered reveals for steps, shots, pp */
+var io2=new IntersectionObserver(function(es){es.forEach(function(e){
+  if(e.isIntersecting){e.target.classList.add('in');io2.unobserve(e.target)}})},{threshold:.15});
+document.querySelectorAll('.step,.shot,.pp-card,.dl').forEach(function(el,i){
+  el.classList.add('reveal');el.style.animationDelay=(i%5)*0.09+'s';io2.observe(el);});
+/* gallery drag */
+var shots=document.querySelector('.shots');
+if(shots){var down=false,sx=0,sl=0;
+  shots.addEventListener('pointerdown',function(e){down=true;sx=e.clientX;sl=shots.scrollLeft;shots.classList.add('dragging')});
+  addEventListener('pointermove',function(e){if(down)shots.scrollLeft=sl-(e.clientX-sx)});
+  addEventListener('pointerup',function(){down=false;shots.classList.remove('dragging')});
+}
+})();
+</script>
+</body></html>
