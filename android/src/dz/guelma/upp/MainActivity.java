@@ -22,7 +22,14 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.ProgressBar;
 import android.widget.Toast;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -58,6 +65,7 @@ public class MainActivity extends Activity {
     // جلب النقاط وحدها: يطفى كي تكمل طلبات النقاط، ماشي كي يكمل كلش
     private volatile boolean gradesLoading = false;
     private boolean suppressAnim = false;
+    private WebView scribdWeb;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -257,6 +265,7 @@ public class MainActivity extends Activity {
     }
 
     private void select(int idx) {
+        destroyScribd();
         backStack.clear();
         current = idx;
         for (int i = 0; i < nav.getChildCount(); i++) {
@@ -299,7 +308,9 @@ public class MainActivity extends Activity {
     private void showSub(String title, View body, boolean push) {
         if (push && currentView != null) backStack.push(currentView);
         // دخول PMS موجة كاملة العرض كيما اللوكال: بلا حشو جانبي يقصها
-        boolean fullBleed = "pmsLogin".equals(body.getTag());
+        // عارض سكريبد كامل الشاشة كيما القديمة: بلا تمرير خارجي يخنق المشغل
+        boolean viewer = "scribdViewer".equals(body.getTag());
+        boolean fullBleed = viewer || "pmsLogin".equals(body.getTag());
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(fullBleed ? 0 : Ui.dp(this, 18),
@@ -315,6 +326,14 @@ public class MainActivity extends Activity {
         back.setOnClickListener(v -> goBack());
         head.addView(back);
         col.addView(head);
+        if (viewer) {
+            LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+            vp.topMargin = Ui.dp(this, 10);
+            col.addView(body, vp);
+            showScreen(col);
+            return;
+        }
         ScrollView scroll = new ScrollView(this);
         LinearLayout inner = new LinearLayout(this);
         inner.setOrientation(LinearLayout.VERTICAL);
@@ -338,7 +357,23 @@ public class MainActivity extends Activity {
         return box;
     }
 
+    private void destroyScribd() {
+        if (scribdWeb == null) return;
+        WebView w = scribdWeb;
+        scribdWeb = null;
+        try {
+            w.stopLoading();
+            w.loadUrl("about:blank");
+            w.clearHistory();
+            android.view.ViewGroup parent = (android.view.ViewGroup) w.getParent();
+            if (parent != null) parent.removeView(w);
+            w.destroy();
+        } catch (Exception ignored) { }
+    }
+
     private void goBack() {
+        // الرجوع من العارض يرجع لنتائج سكريبد مباشرة كيما غلق نافذة القديمة
+        destroyScribd();
         if (!backStack.isEmpty()) {
             showScreen(backStack.pop());
         } else if (current != 0) {
@@ -3082,10 +3117,13 @@ public class MainActivity extends Activity {
                                     o.optString("title", "وثيقة"), snippet, "عرض",
                                     i == results.length() - 1);
                             final String id = o.optString("id");
+                            final String docTitle = o.optString("title", "وثيقة سكريبد");
                             row.setOnClickListener(v -> {
-                                if (!id.isEmpty()) openUrl(
-                                        "https://www.scribd.com/embeds/" + id
-                                                + "/content");
+                                if (id.matches("[0-9]+"))
+                                    subScreen(docTitle, scribdViewerBody(id));
+                                else
+                                    Toast.makeText(this, "تعذر فتح الوثيقة",
+                                            Toast.LENGTH_SHORT).show();
                             });
                         }
                     }
@@ -3136,6 +3174,70 @@ public class MainActivity extends Activity {
         hp.topMargin = Ui.dp(this, 14);
         col.addView(hs, hp);
         col.addView(resultsBox);
+    }
+
+
+    /** عارض سكريبد داخل التطبيق كيما القديمة: المشغل الرسمي بلا كروم. */
+    private View scribdViewerBody(String id) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setTag("scribdViewer");
+        ProgressBar progress = new ProgressBar(this, null,
+                android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        col.addView(progress, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 3)));
+        TextView status = Ui.text(this, "", 13.5f, Ui.bold(this), Ui.MUTED);
+        status.setGravity(Gravity.CENTER);
+        status.setVisibility(View.GONE);
+        status.setPadding(Ui.dp(this, 18), Ui.dp(this, 14),
+                Ui.dp(this, 18), Ui.dp(this, 14));
+        col.addView(status);
+        WebView web = new WebView(this);
+        scribdWeb = web;
+        web.setBackgroundColor(Color.WHITE);
+        WebSettings ws = web.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setLoadWithOverviewMode(true);
+        ws.setUseWideViewPort(true);
+        ws.setBuiltInZoomControls(true);
+        ws.setDisplayZoomControls(false);
+        ws.setSupportZoom(true);
+        ws.setAllowFileAccess(false);
+        ws.setAllowContentAccess(false);
+        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        ws.setSafeBrowsingEnabled(true);
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onProgressChanged(WebView view, int p) {
+                progress.setProgress(p);
+                progress.setVisibility(p >= 100 ? View.GONE : View.VISIBLE);
+            }
+        });
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(
+                    WebView view, WebResourceRequest request) {
+                String url = request.getUrl() == null ? ""
+                        : request.getUrl().toString();
+                // كلشي يبقى داخل العارض؛ الروابط الخارجية ما تفتحش كروم
+                if (url.startsWith("https://") || url.startsWith("http://")
+                        || url.startsWith("about:"))
+                    return false;
+                return true;
+            }
+            @Override public void onReceivedError(WebView view,
+                    WebResourceRequest request, WebResourceError error) {
+                if (request != null && request.isForMainFrame()) {
+                    progress.setVisibility(View.GONE);
+                    status.setText("تعذر تحميل الوثيقة. تحقق من اتصال الإنترنت ثم أعد المحاولة");
+                    status.setVisibility(View.VISIBLE);
+                }
+            }
+        });
+        col.addView(web, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        web.loadUrl("https://www.scribd.com/embeds/" + id + "/content");
+        return col;
     }
 
     // ================= إعدادات وحسابي كيما وجبات الجامعة بالضبط =================
