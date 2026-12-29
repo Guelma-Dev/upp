@@ -589,24 +589,43 @@ return "تعذر الوصول إلى خادم PMS، حاول لاحقا";
         return out;
     }
 
+    /** نتيجة بحث سكريبد: نتائج أو رسالة خطأ عربية واضحة. */
+    public static final class Scribd {
+        public final JSONArray results;
+        public final String error;
+        Scribd(JSONArray r, String e) { results = r; error = e; }
+    }
+
     /**
      * بحث سكريبد كيما بوابة الطالب القديمة (app.js scRun): الاكتشاف عبر
-     * خادم البوابة القديم نفسه، بلا أي توكن في التطبيق. يرجع نتائج
-     * {id,title,snippet,type}، أو null إن تعذر البحث. ينادى في الخلفية.
+     * خادم البوابة القديم نفسه، بلا أي توكن في التطبيق. الخادم Render
+     * مجاني ينام: أول طلب قد يأخذ أكثر من مهلة القراءة القديمة (30ث)
+     * فيبقى «جاري البحث» معلقا عند محمد. دروك مهلة قراءة 60ث وإعادة
+     * محاولة واحدة بعد الاستيقاظ، وخطأ عربي محدد. ينادى في الخلفية.
      */
-    public static JSONArray scribdSearch(String q) {
-        try {
-            JSONObject body = new JSONObject();
-            body.put("q", q);
-            Net.Result r = Net.postJson(
-                    "https://university-portal-gv78.onrender.com/api/scribd/search",
-                    body);
-            if (r.code != 200) return null;
-            JSONArray results = r.json().optJSONArray("results");
-            return results == null ? new JSONArray() : results;
-        } catch (Exception e) {
-            return null;
+    public static Scribd scribdSearch(String q) {
+        String lastError = "تعذر إجراء البحث";
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                JSONObject body = new JSONObject();
+                body.put("q", q);
+                Net.Result r = Net.request("POST",
+                        "https://university-portal-gv78.onrender.com/api/scribd/search",
+                        body.toString(), "application/json", null, 20000, 60000);
+                if (r.code == 200) {
+                    JSONArray results = r.json().optJSONArray("results");
+                    return new Scribd(results == null ? new JSONArray() : results, "");
+                }
+                lastError = r.code >= 500
+                        ? "خادم البحث غير متاح حاليا، أعد المحاولة بعد قليل"
+                        : "تعذر إجراء البحث، أعد المحاولة";
+            } catch (java.net.SocketTimeoutException e) {
+                lastError = "انتهت مهلة البحث، تحقق من اتصال الإنترنت ثم أعد المحاولة";
+            } catch (Exception e) {
+                lastError = "تعذر الاتصال بخادم البحث، تحقق من اتصال الإنترنت ثم أعد المحاولة";
+            }
         }
+        return new Scribd(null, lastError);
     }
 
     private static String dcValue(JSONObject md, String key) {

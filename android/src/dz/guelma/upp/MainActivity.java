@@ -3090,24 +3090,30 @@ public class MainActivity extends Activity {
         LinearLayout resultsBox = new LinearLayout(this);
         resultsBox.setOrientation(LinearLayout.VERTICAL);
 
-        java.util.function.Consumer<String> run = q -> {
+        final int[] searchGen = {0};
+        java.util.function.Consumer<String> run = new java.util.function.Consumer<String>() {
+            @Override public void accept(String q) {
             String query = q == null ? "" : q.trim();
             if (query.length() < 2) return;
+            final int gen = ++searchGen[0];
             resultsBox.removeAllViews();
             section(resultsBox, "النتائج", "");
             LinearLayout wait = whiteCard();
-            addRow(wait, -1, "جاري البحث", "", "", true);
+            addRow(wait, -1, "جاري البحث",
+                    "أول بحث قد يستغرق وقتا حتى يستيقظ الخادم", "", true);
             resultsBox.addView(wait);
             new Thread(() -> {
-                JSONArray results = Campus.scribdSearch(query);
+                Campus.Scribd found = Campus.scribdSearch(query);
+                JSONArray results = found.results;
                 runOnUiThread(() -> {
-                    if (isFinishing()) return;
+                    if (isFinishing() || gen != searchGen[0]) return;
                     resultsBox.removeAllViews();
                     section(resultsBox, "النتائج", "");
                     LinearLayout card = whiteCard();
                     if (results == null) {
-                        addRow(card, -1, "تعذر إجراء البحث",
-                                "تحقق من اتصال الإنترنت ثم أعد المحاولة", "", true);
+                        LinearLayout err = addRow(card, -1, "تعذر إجراء البحث",
+                                found.error, "إعادة المحاولة", true);
+                        err.setOnClickListener(v -> accept(query));
                     } else if (results.length() == 0) {
                         addRow(card, -1, "لا نتائج مطابقة",
                                 "جرّب كلمات فرنسية أبسط أو اختر مقياسا من الأعلى",
@@ -3128,7 +3134,7 @@ public class MainActivity extends Activity {
                                 if (id.matches("[0-9]+"))
                                     subScreen(docTitle, scribdViewerBody(id));
                                 else
-                                    Toast.makeText(this, "تعذر فتح الوثيقة",
+                                    Toast.makeText(MainActivity.this, "تعذر فتح الوثيقة",
                                             Toast.LENGTH_SHORT).show();
                             });
                         }
@@ -3136,6 +3142,7 @@ public class MainActivity extends Activity {
                     resultsBox.addView(card);
                 });
             }).start();
+            }
         };
         searchIcon.setOnClickListener(v -> run.accept(input.getText().toString()));
         input.setOnEditorActionListener((v, actionId, event) -> {

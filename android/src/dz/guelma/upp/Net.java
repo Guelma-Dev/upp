@@ -325,12 +325,21 @@ public final class Net {
     public static Result request(String method, String url, String body,
                                  String contentType,
                                  java.util.Map<String, String> headers) throws Exception {
+        boolean pms = url.contains("vp.univ-guelma.dz");
+        return request(method, url, body, contentType, headers,
+                pms ? 30000 : 20000, pms ? 45000 : 30000);
+    }
+
+    /** طلب بمهلات صريحة (بحث سكريبد: خادم Render المجاني ينام ويستيقظ ببطء). */
+    public static Result request(String method, String url, String body,
+                                 String contentType,
+                                 java.util.Map<String, String> headers,
+                                 int connectMs, int readMs) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
         relaxPmsTls(conn, url);
         conn.setRequestMethod(method);
-        boolean pms = url.contains("vp.univ-guelma.dz");
-        conn.setConnectTimeout(pms ? 30000 : 20000);
-        conn.setReadTimeout(pms ? 45000 : 30000);
+        conn.setConnectTimeout(connectMs);
+        conn.setReadTimeout(readMs);
         conn.setRequestProperty("Accept", "application/json");
         conn.setRequestProperty("User-Agent", UA);
         if (headers != null) {
