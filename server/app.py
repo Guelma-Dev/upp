@@ -1107,8 +1107,11 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(nonce, str) or not NONCE_RE.fullmatch(nonce):
             return self.reply(400, {"ok": False, "error": "bad_nonce"})
         body = data.get("body")
-        if not isinstance(body, str) or not body or len(body) > GS_BODY_MAX \
-                or not GS_TOKEN_RE.search(body):
+        # جسم فارغ = طلب GS من نوع GET (المطاعم/حجوزاتي): الأصلي يوقع
+        # ts|nonce|"" حرفيا، ورفضه كان يكسر المطاعم والحجوزات كلها.
+        # جسم غير فارغ لازم يحمل token كيما قبل.
+        if not isinstance(body, str) or len(body) > GS_BODY_MAX \
+                or (body and not GS_TOKEN_RE.search(body)):
             return self.reply(400, {"ok": False, "error": "bad_body"})
         signature = hmac.new(
             secret.encode("utf-8"),

@@ -1,9 +1,9 @@
 {
-  "versionCode": 49,
-  "versionName": "0.9.28",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.28-89d171df.apk",
+  "versionCode": 50,
+  "versionName": "0.9.29",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.29-ad8c9beb.apk",
   "size": 2519921,
-  "sha256": "89d171dfc45ba85e9315b173692cd353d5782fc65de5e8062cd8b469d88b67fe",
+  "sha256": "ad8c9beb682dc1513e269c703e258796a98c431137bb1dc6872720a02ad3c24b",
   "mandatory": false,
-  "notes": "تسجيلاتي كاملة، حفظ الجلسة، إصلاح اللمعة وشريط التمرير وتصغير حسابي"
+  "notes": "إصلاح حجز الوجبات: المطاعم وحجوزاتي"
 }

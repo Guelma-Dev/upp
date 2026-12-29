@@ -3908,9 +3908,10 @@ public class MainActivity extends Activity {
     private String mealLoadingText() {
         if (mealLoading()) return "جاري الجلب";
         String err = Meals.lastError(this);
-        if ("session".equals(err)) return "انتهت الجلسة";
-        if (!err.isEmpty()) return "تعذر الاتصال بخدمة الوجبات";
-        return Meals.connected(this) ? "لا مطاعم منشورة" : "تعذر الاتصال بخدمة الوجبات";
+        if ("session".equals(err)) return "انتهت جلسة الوجبات، سجل الخروج وادخل من جديد";
+        if ("net".equals(err)) return "لا اتصال بخدمة الوجبات، تحقق من الإنترنت وحاول";
+        if (!err.isEmpty()) return "تعذر الاتصال بخدمة الوجبات، حاول لاحقا";
+        return Meals.connected(this) ? "لا مطاعم منشورة" : "تعذر الاتصال بخدمة الوجبات، حاول لاحقا";
     }
 
     /** المطعم المختار: المحفوظ، وإلا مطعم الإقامة، وإلا الأول. */

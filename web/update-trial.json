@@ -1,9 +1,9 @@
 {
-  "versionCode": 48,
-  "versionName": "0.9.27",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.27-564e5cb9.apk",
+  "versionCode": 50,
+  "versionName": "0.9.29",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.29-ad8c9beb.apk",
   "size": 2519921,
-  "sha256": "564e5cb9a8e357bb23ad3d1cca8c73b7c828233135e0d02ce709ed08c504bd41",
+  "sha256": "ad8c9beb682dc1513e269c703e258796a98c431137bb1dc6872720a02ad3c24b",
   "mandatory": false,
-  "notes": "تنظيم بطاقة تلغرام وتصغير بطاقة البحوث"
+  "notes": "إصلاح حجز الوجبات: المطاعم وحجوزاتي"
 }

@@ -140,7 +140,11 @@ public final class Meals {
     }
 
     private static void setError(Context c, String kind) {
-        prefs(c).edit().putString(key(c, "gsErr"), kind == null ? "" : kind).apply();
+        // مشفر كيما باقي الكاش: كتابته صريحا كانت تخلي lastError
+        // يقرأه بـcached المشفر فيفشل الفك ويرجع فارغا دائما،
+        // فالخطأ يختفي وتظهر «لا مطاعم منشورة» صامتة.
+        if (kind == null || kind.isEmpty()) drop(c, "gsErr");
+        else put(c, "gsErr", kind);
     }
 
     /** آخر خطأ: "" أو session أو net أو server. */
