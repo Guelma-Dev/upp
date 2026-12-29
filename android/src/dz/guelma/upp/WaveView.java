@@ -19,7 +19,7 @@ public class WaveView extends View {
     public WaveView(Context c) {
         super(c);
         beige.setColor(Ui.WAVE_BEIGE);
-        black.setColor(Ui.INK);
+        black.setColor(android.graphics.Color.rgb(20, 19, 17));
     }
 
     public void start() {

@@ -55,6 +55,7 @@ public class MainActivity extends Activity {
     private final java.util.Deque<View> backStack = new java.util.ArrayDeque<>();
     private View currentView;
     private FrameLayout shellRef;
+    private LinearLayout rootRef;
     private View lockOverlay;
     private View updateOverlay;
     private boolean wasStopped = false;
@@ -69,9 +70,13 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        Ui.load(this);
+        getWindow().setBackgroundDrawable(
+                new android.graphics.drawable.ColorDrawable(Ui.BG));
         Session.migrateLegacy(this);
         Admin.restore(this);
         LinearLayout root = new LinearLayout(this);
+        rootRef = root;
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Ui.BG);
         content = new FrameLayout(this);
@@ -91,9 +96,9 @@ public class MainActivity extends Activity {
             item.setOrientation(LinearLayout.VERTICAL);
             item.setGravity(Gravity.CENTER);
             item.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 5));
-            Icons icon = new Icons(this, tabIcons[i], Color.WHITE, 1.9f);
+            Icons icon = new Icons(this, tabIcons[i], Ui.MUTED_ON_INK, 1.9f);
             item.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 21), Ui.dp(this, 21)));
-            TextView label = Ui.text(this, tabs[i], 10.5f, Ui.bold(this), Color.WHITE);
+            TextView label = Ui.text(this, tabs[i], 10.5f, Ui.bold(this), Ui.MUTED_ON_INK);
             label.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -113,12 +118,7 @@ public class MainActivity extends Activity {
         // والبطاقات ما تتقصش بحواف مربعة عند التمرير
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
-        getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                        | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-                        | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        applySystemBars();
         FrameLayout shell = new FrameLayout(this);
         shellRef = shell;
         shell.setBackgroundColor(Ui.BG);
@@ -274,9 +274,9 @@ public class MainActivity extends Activity {
         for (int i = 0; i < nav.getChildCount(); i++) {
             LinearLayout item = (LinearLayout) nav.getChildAt(i);
             boolean active = i == idx;
-            item.setBackground(active ? Ui.card(Color.WHITE, 0, 999, this) : null);
-            ((Icons) item.getChildAt(0)).setColor(active ? Ui.INK : Color.rgb(183, 178, 163));
-            ((TextView) item.getChildAt(1)).setTextColor(active ? Ui.INK : Color.rgb(183, 178, 163));
+            item.setBackground(active ? Ui.card(Ui.ON_INK, 0, 999, this) : null);
+            ((Icons) item.getChildAt(0)).setColor(active ? Ui.INK : Ui.MUTED_ON_INK);
+            ((TextView) item.getChildAt(1)).setTextColor(active ? Ui.INK : Ui.MUTED_ON_INK);
             LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) item.getLayoutParams();
             p.weight = active ? 1.35f : 1f;
             item.setLayoutParams(p);
@@ -442,7 +442,7 @@ public class MainActivity extends Activity {
         pin.setTypeface(Ui.bold(this));
         pin.setTextColor(Ui.INK);
         pin.setHintTextColor(Ui.MUTED);
-        pin.setBackground(Ui.card(Color.WHITE, Ui.LINE, 18, this));
+        pin.setBackground(Ui.card(Ui.CARD, Ui.LINE, 18, this));
         pin.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 14));
         LinearLayout.LayoutParams pinP = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -460,7 +460,7 @@ public class MainActivity extends Activity {
             lockMsg.setText("محاولات كثيرة، حاول بعد "
                     + AttemptLimit.waitText(pinWait));
         col.addView(lockMsg, lmP);
-        TextView open = Ui.text(this, "فتح", 15, Ui.bold(this), Color.WHITE);
+        TextView open = Ui.text(this, "فتح", 15, Ui.bold(this), Ui.ON_INK);
         open.setGravity(Gravity.CENTER);
         open.setBackground(Ui.card(Ui.INK, 0, 999, this));
         open.setPadding(Ui.dp(this, 22), Ui.dp(this, 13), Ui.dp(this, 22), Ui.dp(this, 13));
@@ -502,7 +502,7 @@ public class MainActivity extends Activity {
         if (AppLock.biometricAvailable(this)) {
             TextView bio = Ui.text(this, "فتح بالبصمة", 14, Ui.bold(this), Ui.INK);
             bio.setGravity(Gravity.CENTER);
-            bio.setBackground(Ui.card(Color.WHITE, Ui.LINE, 999, this));
+            bio.setBackground(Ui.card(Ui.CARD, Ui.LINE, 999, this));
             bio.setPadding(Ui.dp(this, 22), Ui.dp(this, 12), Ui.dp(this, 22), Ui.dp(this, 12));
             LinearLayout.LayoutParams bioP = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -635,7 +635,7 @@ public class MainActivity extends Activity {
         sizes.setVisibility(View.GONE);
         card.addView(sizes, sizesP);
 
-        TextView now = Ui.text(this, "تحديث الآن", 15.5f, Ui.bold(this), Color.WHITE);
+        TextView now = Ui.text(this, "تحديث الآن", 15.5f, Ui.bold(this), Ui.ON_INK);
         now.setGravity(Gravity.CENTER);
         now.setBackground(Ui.card(Ui.INK, 0, 999, this));
         now.setPadding(Ui.dp(this, 22), Ui.dp(this, 15), Ui.dp(this, 22), Ui.dp(this, 15));
@@ -793,7 +793,7 @@ public class MainActivity extends Activity {
     private LinearLayout whiteCard() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.card(Color.WHITE, Ui.LINE, 24, this));
+        card.setBackground(Ui.card(Ui.CARD, Ui.LINE, 24, this));
         card.setElevation(Ui.dp(this, 1.5f));
         card.setPadding(Ui.dp(this, 16), Ui.dp(this, 4), Ui.dp(this, 16), Ui.dp(this, 4));
         return card;
@@ -846,7 +846,7 @@ public class MainActivity extends Activity {
     }
 
     private TextView chip(String text, boolean dark) {
-        TextView ch = Ui.text(this, text, 11.5f, Ui.bold(this), dark ? Color.WHITE : Ui.INK);
+        TextView ch = Ui.text(this, text, 11.5f, Ui.bold(this), dark ? Ui.ON_INK : Ui.INK);
         ch.setBackground(Ui.card(dark ? Ui.INK : Ui.BEIGE, 0, 999, this));
         ch.setPadding(Ui.dp(this, 10), Ui.dp(this, 3), Ui.dp(this, 10), Ui.dp(this, 3));
         ch.setGravity(Gravity.CENTER);
@@ -963,7 +963,7 @@ public class MainActivity extends Activity {
                                   View.OnClickListener click) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.card(Color.WHITE, Ui.LINE, 24, this));
+        card.setBackground(Ui.card(Ui.CARD, Ui.LINE, 24, this));
         card.setElevation(Ui.dp(this, 1.5f));
         card.setPadding(Ui.dp(this, 13), Ui.dp(this, 12), Ui.dp(this, 13), Ui.dp(this, 11));
         card.addView(monoTile(icon, 40, 14, 20, Ui.INK));
@@ -990,7 +990,7 @@ public class MainActivity extends Activity {
                 LinearLayout bar = new LinearLayout(this);
                 bar.setOrientation(LinearLayout.HORIZONTAL);
                 bar.setGravity(Gravity.CENTER_VERTICAL);
-                bar.setBackground(Ui.card(Color.WHITE, Ui.LINE, 999, this));
+                bar.setBackground(Ui.card(Ui.CARD, Ui.LINE, 999, this));
                 bar.setElevation(Ui.dp(this, 1.5f));
                 bar.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 14), Ui.dp(this, 8));
                 bar.addView(monoTile(icons[i], 34, 11, 17, Ui.INK));
@@ -1044,8 +1044,8 @@ public class MainActivity extends Activity {
             LinearLayout pill = new LinearLayout(this);
             pill.setOrientation(LinearLayout.HORIZONTAL);
             pill.setGravity(Gravity.CENTER_VERTICAL);
-            pill.setBackground(Ui.card(Color.rgb(255, 253, 249),
-                    Color.rgb(224, 218, 203), 999, this));
+            pill.setBackground(Ui.card(Ui.CARD,
+                    Ui.BORDER, 999, this));
             pill.setPaddingRelative(Ui.dp(this, 18), Ui.dp(this, 11),
                     Ui.dp(this, 20), Ui.dp(this, 11));
             Icons ic = new Icons(this, icons[i], Ui.INK, 1.7f);
@@ -1091,7 +1091,7 @@ public class MainActivity extends Activity {
             for (int i = 0; i < dotViews.length; i++) {
                 boolean on = i == active;
                 dotViews[i].setBackground(Ui.card(on ? Ui.INK
-                        : Color.rgb(207, 201, 184), 0, 999, this));
+                        : Ui.EDGE_SOFT, 0, 999, this));
                 LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(
                         Ui.dp(this, on ? 18 : 6), Ui.dp(this, 6));
                 if (i > 0) dp.setMarginStart(Ui.dp(this, 6));
@@ -1244,7 +1244,7 @@ public class MainActivity extends Activity {
         t.setSingleLine(true);
         t.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
         t.setMinWidth(Ui.dp(this, done ? 64 : 72));
-        t.setBackground(Ui.card(done ? Ui.BEIGE : Color.WHITE,
+        t.setBackground(Ui.card(done ? Ui.BEIGE : Ui.CARD,
                 done ? Ui.EDGE_SOFT : Ui.BORDER, 999, this));
         t.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, done ? 36 : 44)));
@@ -1393,7 +1393,7 @@ public class MainActivity extends Activity {
         LinearLayout foot = new LinearLayout(this);
         foot.setOrientation(LinearLayout.HORIZONTAL);
         foot.setGravity(Gravity.CENTER);
-        TextView cta = Ui.text(this, ctaLabel, 14.5f, Ui.bold(this), Ui.INK);
+        TextView cta = Ui.text(this, ctaLabel, 14.5f, Ui.bold(this), Color.rgb(20, 19, 17));
         cta.setGravity(Gravity.CENTER);
         cta.setMinWidth(Ui.dp(this, 150));
         cta.setPadding(Ui.dp(this, 18), 0, Ui.dp(this, 18), 0);
@@ -1439,7 +1439,7 @@ public class MainActivity extends Activity {
         LinearLayout welcome = new LinearLayout(this);
         welcome.setOrientation(LinearLayout.HORIZONTAL);
         welcome.setGravity(Gravity.CENTER_VERTICAL);
-        welcome.setBackground(Ui.card(Color.WHITE, Ui.LINE, 24, this));
+        welcome.setBackground(Ui.card(Ui.CARD, Ui.LINE, 24, this));
         welcome.setElevation(Ui.dp(this, 1.5f));
         welcome.setPadding(Ui.dp(this, 18), Ui.dp(this, 16), Ui.dp(this, 18), Ui.dp(this, 16));
         LinearLayout greetCol = new LinearLayout(this);
@@ -1480,7 +1480,7 @@ public class MainActivity extends Activity {
                     new android.graphics.drawable.GradientDrawable();
             dotBg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
             dotBg.setColor(Ui.RED);
-            dotBg.setStroke(Ui.dp(this, 2), Color.WHITE);
+            dotBg.setStroke(Ui.dp(this, 2), Ui.CARD);
             dot.setBackground(dotBg);
             FrameLayout.LayoutParams dp2 = new FrameLayout.LayoutParams(
                     Ui.dp(this, 12), Ui.dp(this, 12), Gravity.TOP | Gravity.END);
@@ -1509,7 +1509,7 @@ public class MainActivity extends Activity {
                         : schedPms ? "لا توجد رزنامة منشورة" : "رزنامتك فارغة")
                         : today.isEmpty() ? "لا حصص اليوم"
                         : today.size() == 1 ? "حصة واحدة اليوم" : today.size() + " حصص اليوم",
-                13.5f, Ui.bold(this), Color.WHITE);
+                13.5f, Ui.bold(this), Ui.ON_INK);
         strip.setPadding(Ui.dp(this, 17), Ui.dp(this, 13), Ui.dp(this, 17), Ui.dp(this, 13));
         strip.setBackground(Ui.card(Ui.INK, 0, 24, this));
         strip.setElevation(Ui.dp(this, 3));
@@ -1657,7 +1657,8 @@ public class MainActivity extends Activity {
 
     private TextView typeChip(String type) {
         String t = type == null || type.isEmpty() ? "محاضرة" : type;
-        TextView ch = Ui.text(this, t, 11.5f, Ui.bold(this), Color.WHITE);
+        TextView ch = Ui.text(this, t, 11.5f, Ui.bold(this),
+                seanceColor(t) == Ui.INK ? Ui.ON_INK : Color.WHITE);
         ch.setBackground(Ui.card(seanceColor(t), 0, 999, this));
         ch.setPadding(Ui.dp(this, 10), Ui.dp(this, 3), Ui.dp(this, 10), Ui.dp(this, 3));
         ch.setGravity(Gravity.CENTER);
@@ -1674,7 +1675,7 @@ public class MainActivity extends Activity {
         boolean pms = Schedule.fromPms(this);
         List<Schedule.Seance> all = Schedule.effective(this);
         if (!pms) {
-            TextView add = Ui.text(this, "إضافة حصة", 14.5f, Ui.bold(this), Color.WHITE);
+            TextView add = Ui.text(this, "إضافة حصة", 14.5f, Ui.bold(this), Ui.ON_INK);
             add.setGravity(Gravity.CENTER);
             add.setBackground(Ui.card(Ui.INK, 0, 999, this));
             add.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
@@ -1779,9 +1780,9 @@ public class MainActivity extends Activity {
         Runnable paintDays = () -> {
             for (int i = 0; i < 7; i++) {
                 boolean on = i == day[0];
-                dayBtns[i].setBackground(Ui.card(on ? Ui.INK : Color.WHITE,
+                dayBtns[i].setBackground(Ui.card(on ? Ui.INK : Ui.CARD,
                         on ? 0 : Ui.LINE, 14, this));
-                dayBtns[i].setTextColor(on ? Color.WHITE : Ui.INK);
+                dayBtns[i].setTextColor(on ? Ui.ON_INK : Ui.INK);
             }
         };
         String[] shortDays = {"الأحد", "الاثنين", "الثلاثاء", "الأربعاء",
@@ -1811,7 +1812,7 @@ public class MainActivity extends Activity {
                 Ui.bold(this), Ui.INK);
         for (TextView b : new TextView[]{startBtn, endBtn}) {
             b.setGravity(Gravity.CENTER);
-            b.setBackground(Ui.card(Color.WHITE, Ui.LINE, 16, this));
+            b.setBackground(Ui.card(Ui.CARD, Ui.LINE, 16, this));
             b.setPadding(0, Ui.dp(this, 13), 0, Ui.dp(this, 13));
             Ui.press(b);
         }
@@ -1834,9 +1835,9 @@ public class MainActivity extends Activity {
             for (int i = 0; i < 2; i++) {
                 boolean on = typeNames[i].equals(type[0]);
                 typeBtns[i].setBackground(Ui.card(
-                        on ? seanceColor(typeNames[i]) : Color.WHITE,
+                        on ? seanceColor(typeNames[i]) : Ui.CARD,
                         on ? 0 : Ui.LINE, 16, this));
-                typeBtns[i].setTextColor(on ? Color.WHITE : Ui.INK);
+                typeBtns[i].setTextColor(on ? Ui.ON_INK : Ui.INK);
             }
         };
         for (int i = 0; i < 2; i++) {
@@ -1868,7 +1869,7 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 52)));
         col.addView(salleCard);
 
-        TextView save = Ui.text(this, "حفظ", 15, Ui.bold(this), Color.WHITE);
+        TextView save = Ui.text(this, "حفظ", 15, Ui.bold(this), Ui.ON_INK);
         save.setGravity(Gravity.CENTER);
         save.setBackground(Ui.card(Ui.INK, 0, 999, this));
         save.setPadding(0, Ui.dp(this, 13), 0, Ui.dp(this, 13));
@@ -2276,7 +2277,7 @@ public class MainActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(Ui.card(Color.WHITE, 0, 26, this));
+        card.setBackground(Ui.card(Ui.CARD, 0, 26, this));
         card.setElevation(Ui.dp(this, 1.5f));
         card.setPadding(Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16));
 
@@ -2287,10 +2288,10 @@ public class MainActivity extends Activity {
         String coef = r[3].isEmpty() ? "–"
                 : (numVal(r[3]) == Math.floor(numVal(r[3]))
                         ? String.valueOf((long) numVal(r[3])) : r[3]);
-        TextView coefNum = Ui.text(this, coef, 26, Ui.black(this), Color.WHITE);
+        TextView coefNum = Ui.text(this, coef, 26, Ui.black(this), Ui.ON_INK);
         coefNum.setGravity(Gravity.CENTER);
         circle.addView(coefNum);
-        TextView coefLbl = Ui.text(this, "معامل", 11, Ui.bold(this), Color.WHITE);
+        TextView coefLbl = Ui.text(this, "معامل", 11, Ui.bold(this), Ui.ON_INK);
         coefLbl.setGravity(Gravity.CENTER);
         coefLbl.setAlpha(0.75f);
         circle.addView(coefLbl);
@@ -2367,7 +2368,7 @@ public class MainActivity extends Activity {
             LinearLayout block = new LinearLayout(this);
             block.setOrientation(LinearLayout.VERTICAL);
             block.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 14));
-            block.setBackground(Ui.card(Color.WHITE, Ui.LINE, 24, this));
+            block.setBackground(Ui.card(Ui.CARD, Ui.LINE, 24, this));
             block.setElevation(Ui.dp(this, 1.5f));
             TextView name = Ui.text(this, r[0], 14.5f, Ui.bold(this), Ui.INK);
             name.setSingleLine(true);
@@ -2381,7 +2382,7 @@ public class MainActivity extends Activity {
             for (int s = 0; s < 3; s++) {
                 if (vals[s].isEmpty()) continue;
                 TextView ch = Ui.text(this, segLabels[s] + pct(vals[s]), 11.5f,
-                        Ui.bold(this), s == 0 ? Color.WHITE : Ui.INK);
+                        Ui.bold(this), s == 0 ? Ui.ON_INK : Ui.INK);
                 ch.setBackground(Ui.card(s == 0 ? Ui.INK : Ui.BEIGE, 0, 999, this));
                 ch.setPadding(Ui.dp(this, 10), Ui.dp(this, 3), Ui.dp(this, 10), Ui.dp(this, 3));
                 LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
@@ -2434,13 +2435,13 @@ public class MainActivity extends Activity {
         result.setOrientation(LinearLayout.VERTICAL);
         result.setBackground(Ui.card(Ui.INK, 0, 26, this));
         result.setPadding(Ui.dp(this, 22), Ui.dp(this, 16), Ui.dp(this, 22), Ui.dp(this, 16));
-        result.addView(Ui.text(this, "المعدل", 12.5f, Ui.bold(this), Color.rgb(183, 178, 163)));
-        TextView avg = Ui.text(this, "--", 40, Ui.black(this), Color.WHITE);
+        result.addView(Ui.text(this, "المعدل", 12.5f, Ui.bold(this), Ui.MUTED_ON_INK));
+        TextView avg = Ui.text(this, "--", 40, Ui.black(this), Ui.ON_INK);
         result.addView(avg);
         result.addView(Ui.text(this, "مجموع المعاملات "
                         + (coefSum == Math.floor(coefSum) ? String.valueOf((long) coefSum)
                         : String.format(Locale.US, "%.2f", coefSum)),
-                12, Ui.med(this), Color.rgb(183, 178, 163)));
+                12, Ui.med(this), Ui.MUTED_ON_INK));
         col.addView(result);
 
         section(col, "العلامات", "");
@@ -2518,7 +2519,7 @@ public class MainActivity extends Activity {
         try { v = Double.parseDouble(val); }
         catch (Exception e) { return badge(val, Ui.BEIGE, Ui.MUTED); }
         return v >= 10
-                ? badge(val, Color.rgb(230, 242, 232), Color.rgb(27, 94, 46))
+                ? badge(val, Ui.GREEN_BG, Ui.GREEN_FG)
                 : badge(val, Ui.RED_BG, Ui.RED);
     }
 
@@ -2850,7 +2851,7 @@ public class MainActivity extends Activity {
         photoRow.setGravity(Gravity.CENTER);
         TextView pickPhoto = chip(Photo.hasLocal(this) ? "تغيير الصورة" : "اختيار صورة", false);
         pickPhoto.setTextSize(14.5f);
-        pickPhoto.setBackground(Ui.card(Color.WHITE, Ui.BORDER, 999, this));
+        pickPhoto.setBackground(Ui.card(Ui.CARD, Ui.BORDER, 999, this));
         pickPhoto.setTextColor(Ui.INK);
         pickPhoto.setPadding(Ui.dp(this, 22), Ui.dp(this, 12), Ui.dp(this, 22), Ui.dp(this, 12));
         pickPhoto.setOnClickListener(v -> pickLocalPhoto());
@@ -2859,7 +2860,7 @@ public class MainActivity extends Activity {
         if (Photo.hasLocal(this)) {
             TextView deletePhoto = chip("حذف الصورة", false);
             deletePhoto.setTextSize(14.5f);
-            deletePhoto.setBackground(Ui.card(Color.WHITE, Ui.BORDER, 999, this));
+            deletePhoto.setBackground(Ui.card(Ui.CARD, Ui.BORDER, 999, this));
             deletePhoto.setTextColor(Ui.INK);
             deletePhoto.setPadding(Ui.dp(this, 22), Ui.dp(this, 12), Ui.dp(this, 22), Ui.dp(this, 12));
             deletePhoto.setOnClickListener(v -> {
@@ -2883,9 +2884,9 @@ public class MainActivity extends Activity {
         Runnable syncToggle = () -> {
             boolean back = card.isFlipped();
             tStudent.setBackground(Ui.card(back ? Ui.BEIGE : Ui.INK, 0, 999, this));
-            tStudent.setTextColor(back ? Ui.INK : Color.WHITE);
+            tStudent.setTextColor(back ? Ui.INK : Ui.ON_INK);
             tRes.setBackground(Ui.card(back ? Ui.INK : Ui.BEIGE, 0, 999, this));
-            tRes.setTextColor(back ? Color.WHITE : Ui.INK);
+            tRes.setTextColor(back ? Ui.ON_INK : Ui.INK);
         };
         tStudent.setOnClickListener(v -> { card.showFace(false); syncToggle.run(); });
         tRes.setOnClickListener(v -> { card.showFace(true); syncToggle.run(); });
@@ -2943,7 +2944,7 @@ public class MainActivity extends Activity {
         LinearLayout search = new LinearLayout(this);
         search.setOrientation(LinearLayout.HORIZONTAL);
         search.setGravity(Gravity.CENTER_VERTICAL);
-        search.setBackground(Ui.card(Color.WHITE, Ui.LINE, 18, this));
+        search.setBackground(Ui.card(Ui.CARD, Ui.LINE, 18, this));
         search.setElevation(Ui.dp(this, 1.5f));
         search.setPadding(Ui.dp(this, 16), Ui.dp(this, 4), Ui.dp(this, 16), Ui.dp(this, 4));
         Icons searchIcon = new Icons(this, Icons.SEARCH, Ui.MUTED, 1.9f);
@@ -3062,7 +3063,7 @@ public class MainActivity extends Activity {
         LinearLayout search = new LinearLayout(this);
         search.setOrientation(LinearLayout.HORIZONTAL);
         search.setGravity(Gravity.CENTER_VERTICAL);
-        search.setBackground(Ui.card(Color.WHITE, Ui.LINE, 18, this));
+        search.setBackground(Ui.card(Ui.CARD, Ui.LINE, 18, this));
         search.setElevation(Ui.dp(this, 1.5f));
         search.setPadding(Ui.dp(this, 16), Ui.dp(this, 4), Ui.dp(this, 16), Ui.dp(this, 4));
         Icons searchIcon = new Icons(this, Icons.SEARCH, Ui.MUTED, 1.9f);
@@ -3200,7 +3201,7 @@ public class MainActivity extends Activity {
         col.addView(status);
         WebView web = new WebView(this);
         scribdWeb = web;
-        web.setBackgroundColor(Color.WHITE);
+        web.setBackgroundColor(Ui.CARD);
         WebSettings ws = web.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
@@ -3250,7 +3251,7 @@ public class MainActivity extends Activity {
     private LinearLayout mealsCard() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.card(Color.WHITE, Ui.BORDER, 24, this));
+        card.setBackground(Ui.card(Ui.CARD, Ui.BORDER, 24, this));
         card.setElevation(Ui.dp(this, 1.5f));
         card.setPadding(Ui.dp(this, 14), Ui.dp(this, 4), Ui.dp(this, 14), Ui.dp(this, 4));
         return card;
@@ -3353,7 +3354,7 @@ public class MainActivity extends Activity {
         if (pillText != null && !pillText.isEmpty() && !longValue) {
             TextView pill = Ui.text(this, pillText, 13.5f, Ui.bold(this), Ui.MUTED);
             pill.setGravity(Gravity.CENTER);
-            pill.setBackground(Ui.card(Color.WHITE, Ui.BORDER, 999, this));
+            pill.setBackground(Ui.card(Ui.CARD, Ui.BORDER, 999, this));
             pill.setSingleLine(true);
             pill.setPadding(Ui.dp(this, 14), Ui.dp(this, 7), Ui.dp(this, 14), Ui.dp(this, 7));
             row.addView(pill);
@@ -3405,7 +3406,7 @@ public class MainActivity extends Activity {
         card.addView(cols);
         TextView check = Ui.text(this, "فحص التحديث", 15.5f, Ui.bold(this), Ui.INK);
         check.setGravity(Gravity.CENTER);
-        check.setBackground(Ui.card(Color.WHITE, Ui.BORDER, 999, this));
+        check.setBackground(Ui.card(Ui.CARD, Ui.BORDER, 999, this));
         check.setPadding(Ui.dp(this, 22), Ui.dp(this, 15), Ui.dp(this, 22), Ui.dp(this, 15));
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -3495,7 +3496,7 @@ public class MainActivity extends Activity {
     private LinearLayout researchPromoCard() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.card(Color.WHITE, Ui.BORDER, 24, this));
+        card.setBackground(Ui.card(Ui.CARD, Ui.BORDER, 24, this));
         card.setElevation(Ui.dp(this, 1.5f));
         card.setPadding(Ui.dp(this, 16), Ui.dp(this, 15), Ui.dp(this, 16), Ui.dp(this, 13));
 
@@ -3504,7 +3505,7 @@ public class MainActivity extends Activity {
         head.setGravity(Gravity.CENTER_VERTICAL);
         FrameLayout badge = new FrameLayout(this);
         badge.setBackground(Ui.card(Ui.INK, 0, 12, this));
-        Icons grad = new Icons(this, Icons.GRAD, Color.WHITE, 1.8f);
+        Icons grad = new Icons(this, Icons.GRAD, Ui.ON_INK, 1.8f);
         FrameLayout.LayoutParams gp = new FrameLayout.LayoutParams(Ui.dp(this, 21), Ui.dp(this, 21));
         gp.gravity = Gravity.CENTER;
         badge.addView(grad, gp);
@@ -3518,7 +3519,7 @@ public class MainActivity extends Activity {
         title.setLineSpacing(0, 1.25f);
         tx.addView(title);
         TextView call = Ui.text(this, "تواصل معايا", 13.5f, Ui.bold(this),
-                Color.rgb(111, 106, 94));
+                Ui.FAINT);
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         cp.topMargin = Ui.dp(this, 2);
@@ -3530,7 +3531,7 @@ public class MainActivity extends Activity {
         LinearLayout tg = new LinearLayout(this);
         tg.setOrientation(LinearLayout.HORIZONTAL);
         tg.setGravity(Gravity.CENTER_VERTICAL);
-        tg.setBackground(Ui.card(Color.rgb(234, 245, 252), 0, 15, this));
+        tg.setBackground(Ui.card(Ui.TG_BG, 0, 15, this));
         tg.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -3541,7 +3542,7 @@ public class MainActivity extends Activity {
         tgBrand.setOrientation(LinearLayout.VERTICAL);
         tgBrand.setGravity(Gravity.CENTER_HORIZONTAL);
         TextView tgName = Ui.text(this, "تلغرام", 11.5f, Ui.med(this),
-                Color.rgb(91, 122, 143));
+                Ui.TG_NAME);
         tgName.setGravity(Gravity.CENTER);
         tgBrand.addView(tgName, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -4004,13 +4005,13 @@ public class MainActivity extends Activity {
             day.setGravity(Gravity.CENTER);
             day.setPadding(Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6), Ui.dp(this, 10));
             day.setBackground(selected ? Ui.card(Ui.INK, 0, 18, this)
-                    : Ui.card(Color.WHITE, Ui.LINE, 18, this));
+                    : Ui.card(Ui.CARD, Ui.LINE, 18, this));
             day.setElevation(Ui.dp(this, 1.5f));
             String label = labels[i - 1].isEmpty() ? mealWeekday(date) : labels[i - 1];
             day.addView(Ui.text(this, label, 14, Ui.bold(this),
-                    selected ? Color.WHITE : Ui.INK));
+                    selected ? Ui.ON_INK : Ui.INK));
             TextView small = Ui.text(this, mealDaySmall(date), 11.5f, Ui.med(this),
-                    selected ? Color.rgb(183, 178, 163) : Ui.MUTED);
+                    selected ? Ui.MUTED_ON_INK : Ui.MUTED);
             LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             sp.topMargin = Ui.dp(this, 2);
@@ -4086,7 +4087,7 @@ public class MainActivity extends Activity {
         boolean enabled = n > 0 && !mealBusy;
         TextView btn = Ui.text(this,
                 mealBusy ? "جاري الحجز" : n == 0 ? "تأكيد الحجز" : "تأكيد الحجز · " + n,
-                15, Ui.bold(this), enabled ? Color.WHITE : Ui.MUTED);
+                15, Ui.bold(this), enabled ? Ui.ON_INK : Ui.MUTED);
         btn.setGravity(Gravity.CENTER);
         btn.setBackground(Ui.card(enabled ? Ui.INK : Ui.BEIGE, 0, 20, this));
         btn.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 14));
@@ -4217,7 +4218,7 @@ public class MainActivity extends Activity {
     }
 
     private TextView mealRetryBtn() {
-        TextView btn = Ui.text(this, "إعادة المحاولة", 14, Ui.bold(this), Color.WHITE);
+        TextView btn = Ui.text(this, "إعادة المحاولة", 14, Ui.bold(this), Ui.ON_INK);
         btn.setGravity(Gravity.CENTER);
         btn.setBackground(Ui.card(Ui.INK, 0, 20, this));
         btn.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 16), Ui.dp(this, 12));
@@ -4306,7 +4307,7 @@ public class MainActivity extends Activity {
         busInput.setTextColor(Ui.INK);
         busInput.setTypeface(Ui.bold(this));
         busInput.setSingleLine(true);
-        busInput.setBackground(Ui.card(Color.WHITE, Ui.LINE, 18, this));
+        busInput.setBackground(Ui.card(Ui.CARD, Ui.LINE, 18, this));
         busInput.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 14));
         col.addView(busInput);
         LinearLayout busSend = whiteCard();
@@ -4539,7 +4540,7 @@ public class MainActivity extends Activity {
             android.graphics.drawable.GradientDrawable dg =
                     new android.graphics.drawable.GradientDrawable();
             dg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-            dg.setColor(Color.WHITE);
+            dg.setColor(Ui.CARD);
             dg.setStroke(Ui.dp(this, 2.5f), Ui.EDGE_SOFT);
             dot.setBackground(dg);
             LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(Ui.dp(this, 11), Ui.dp(this, 11));
@@ -5298,7 +5299,7 @@ public class MainActivity extends Activity {
         errP.topMargin = Ui.dp(this, 14);
         form.addView(error, errP);
 
-        TextView btn = Ui.text(this, "ربط PMS", 15.5f, Ui.bold(this), Color.WHITE);
+        TextView btn = Ui.text(this, "ربط PMS", 15.5f, Ui.bold(this), Ui.ON_INK);
         btn.setGravity(Gravity.CENTER);
         btn.setBackground(Ui.card(Ui.INK, 0, 18, this));
         btn.setElevation(Ui.dp(this, 6));
@@ -5358,7 +5359,7 @@ public class MainActivity extends Activity {
     }
 
     private TextView loginLabel(String s) {
-        TextView t = Ui.text(this, s, 13.5f, Ui.bold(this), Color.rgb(85, 82, 74));
+        TextView t = Ui.text(this, s, 13.5f, Ui.bold(this), Ui.MUTED);
         t.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), Ui.dp(this, 7));
         return t;
     }
@@ -5381,7 +5382,7 @@ public class MainActivity extends Activity {
         c.setOrientation(LinearLayout.HORIZONTAL);
         c.setGravity(Gravity.CENTER_VERTICAL);
         c.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), 0);
-        c.setBackground(Ui.card(Color.WHITE, Ui.LINE, 18, this));
+        c.setBackground(Ui.card(Ui.CARD, Ui.LINE, 18, this));
         c.setElevation(Ui.dp(this, 2));
         c.addView(input, new LinearLayout.LayoutParams(0, Ui.dp(this, 56), 1f));
         return c;
@@ -5454,7 +5455,7 @@ public class MainActivity extends Activity {
         input.setInputType(InputType.TYPE_CLASS_NUMBER);
         input.setTextColor(Ui.INK);
         input.setTypeface(Ui.bold(this));
-        input.setBackground(Ui.card(Color.WHITE, Ui.LINE, 18, this));
+        input.setBackground(Ui.card(Ui.CARD, Ui.LINE, 18, this));
         input.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 14));
         col.addView(input);
         LinearLayout send = whiteCard();
@@ -5900,7 +5901,7 @@ public class MainActivity extends Activity {
             float r = Ui.dp(MainActivity.this, radiusDp);
             paint.setColor(fill);
             canvas.drawRoundRect(new RectF(0, 0, getWidth(), getHeight()), r, r, paint);
-            paint.setColor(fill == Ui.INK
+            paint.setColor((fill == Ui.INK) != Ui.dark
                     ? Color.argb(46, 255, 255, 255) : Color.argb(30, 20, 19, 17));
             float step = Ui.dp(MainActivity.this, 17);
             float dot = Ui.dp(MainActivity.this, 1.4f);
@@ -5936,14 +5937,14 @@ public class MainActivity extends Activity {
             row.setOrientation(LinearLayout.HORIZONTAL);
             for (int i = r * 2; i < r * 2 + 2; i++) {
                 boolean dark = cards[i][3].equals("1");
-                DottedLayout card = new DottedLayout(dark ? Ui.INK : Color.WHITE, 26);
+                DottedLayout card = new DottedLayout(dark ? Ui.INK : Ui.CARD, 26);
                 card.setOrientation(LinearLayout.VERTICAL);
                 card.setElevation(Ui.dp(this, 2));
                 card.setPadding(Ui.dp(this, 17), Ui.dp(this, 16),
                         Ui.dp(this, 17), Ui.dp(this, 16));
                 FrameLayout box = new FrameLayout(this);
-                box.setBackground(Ui.card(dark ? Color.WHITE : Ui.INK, 0, 14, this));
-                Icons icon = new Icons(this, icons[i], dark ? Ui.INK : Color.WHITE, 2f);
+                box.setBackground(Ui.card(dark ? Ui.ON_INK : Ui.INK, 0, 14, this));
+                Icons icon = new Icons(this, icons[i], dark ? Ui.INK : Ui.ON_INK, 2f);
                 FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(
                         Ui.dp(this, 24), Ui.dp(this, 24));
                 ip.gravity = Gravity.CENTER;
@@ -5951,16 +5952,16 @@ public class MainActivity extends Activity {
                 card.addView(box, new LinearLayout.LayoutParams(
                         Ui.dp(this, 46), Ui.dp(this, 46)));
                 TextView lab = Ui.text(this, cards[i][0], 13.5f, Ui.bold(this),
-                        dark ? Color.rgb(210, 205, 192) : Ui.MUTED);
+                        dark ? Ui.MUTED_ON_INK : Ui.MUTED);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.WRAP_CONTENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT);
                 lp.topMargin = Ui.dp(this, 13);
                 card.addView(lab, lp);
                 card.addView(Ui.text(this, cards[i][1], 36, Ui.black(this),
-                        dark ? Color.WHITE : Ui.INK));
+                        dark ? Ui.ON_INK : Ui.INK));
                 TextView desc = Ui.text(this, cards[i][2], 12, Ui.med(this),
-                        dark ? Color.rgb(183, 178, 163) : Ui.FAINT);
+                        dark ? Ui.MUTED_ON_INK : Ui.FAINT);
                 LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.WRAP_CONTENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -5970,10 +5971,10 @@ public class MainActivity extends Activity {
                         ? Math.min(1f, vals[i] / (float) installs) : 0f;
                 LinearLayout track = new LinearLayout(this);
                 track.setOrientation(LinearLayout.HORIZONTAL);
-                track.setBackground(Ui.card(dark ? Color.rgb(58, 56, 50)
+                track.setBackground(Ui.card(dark ? Ui.alpha(Ui.ON_INK, 58)
                         : Ui.LINE, 0, 999, this));
                 View fillBar = new View(this);
-                fillBar.setBackground(Ui.card(dark ? Color.WHITE : Ui.INK,
+                fillBar.setBackground(Ui.card(dark ? Ui.ON_INK : Ui.INK,
                         0, 999, this));
                 track.addView(fillBar, new LinearLayout.LayoutParams(
                         0, Ui.dp(this, 5), Math.max(0.02f, frac)));
@@ -5999,7 +6000,7 @@ public class MainActivity extends Activity {
 
     /** توزيع حسب النسخة/الولاية بأشرطة ونسب كيما مسؤول الوجبات. */
     private void adminDistribution(LinearLayout col, JSONObject st) {
-        DottedLayout card = new DottedLayout(Color.WHITE, 26);
+        DottedLayout card = new DottedLayout(Ui.CARD, 26);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setElevation(Ui.dp(this, 2));
         card.setPadding(Ui.dp(this, 18), Ui.dp(this, 16),
@@ -6009,7 +6010,7 @@ public class MainActivity extends Activity {
         head.setGravity(Gravity.CENTER_VERTICAL);
         FrameLayout box = new FrameLayout(this);
         box.setBackground(Ui.card(Ui.INK, 0, 13, this));
-        Icons icon = new Icons(this, Icons.POINTS, Color.WHITE, 2f);
+        Icons icon = new Icons(this, Icons.POINTS, Ui.ON_INK, 2f);
         FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(
                 Ui.dp(this, 22), Ui.dp(this, 22));
         ip.gravity = Gravity.CENTER;
@@ -6030,7 +6031,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < 2; i++) {
             final int idx = i;
             TextView t = Ui.text(this, names[i], 12.5f, Ui.bold(this),
-                    distTab == i ? Color.WHITE : Ui.MUTED);
+                    distTab == i ? Ui.ON_INK : Ui.MUTED);
             t.setGravity(Gravity.CENTER);
             if (distTab == i) t.setBackground(Ui.card(Ui.INK, 0, 999, this));
             t.setPadding(Ui.dp(this, 14), Ui.dp(this, 7),
@@ -6136,10 +6137,10 @@ public class MainActivity extends Activity {
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
         TextView eyebrow = Ui.text(this, "UPP · بوابة الطالب", 11.5f,
-                Ui.bold(this), Color.rgb(183, 178, 163));
+                Ui.bold(this), Ui.MUTED_ON_INK);
         titles.addView(eyebrow);
         TextView h1 = Ui.text(this, "مرحبًا، المشرف", 24, Ui.black(this),
-                Color.WHITE);
+                Ui.ON_INK);
         LinearLayout.LayoutParams h1p = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -6147,7 +6148,7 @@ public class MainActivity extends Activity {
         titles.addView(h1, h1p);
         TextView sv = Ui.text(this, "لوحة التحكم الإدارية · الإصدار "
                 + Updater.installedName(this), 12.5f, Ui.med(this),
-                Color.rgb(183, 178, 163));
+                Ui.MUTED_ON_INK);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -6163,10 +6164,10 @@ public class MainActivity extends Activity {
         bellBg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
         bellBg.setColor(Color.TRANSPARENT);
         bellBg.setStroke(Math.max(1, Ui.dp(this, 1.5f)),
-                Color.argb(120, 255, 255, 255));
+                Ui.alpha(Ui.ON_INK, 120));
         bell.setBackground(bellBg);
         bell.setContentDescription("رسائل الدعم");
-        Icons bellIcon = new Icons(this, Icons.BELL, Color.WHITE, 1.9f);
+        Icons bellIcon = new Icons(this, Icons.BELL, Ui.ON_INK, 1.9f);
         FrameLayout.LayoutParams bip = new FrameLayout.LayoutParams(
                 Ui.dp(this, 23), Ui.dp(this, 23), Gravity.CENTER);
         bell.addView(bellIcon, bip);
@@ -6179,7 +6180,7 @@ public class MainActivity extends Activity {
                     unreadHead > 99 ? "99+" : String.valueOf(unreadHead),
                     10, Ui.black(this), Ui.INK);
             dot.setGravity(Gravity.CENTER);
-            dot.setBackground(Ui.card(Color.WHITE, Ui.INK, 999, this));
+            dot.setBackground(Ui.card(Ui.ON_INK, Ui.INK, 999, this));
             dot.setPadding(Ui.dp(this, 5), Ui.dp(this, 1),
                     Ui.dp(this, 5), Ui.dp(this, 1));
             FrameLayout.LayoutParams dotP = new FrameLayout.LayoutParams(
@@ -6214,7 +6215,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < tabs.length; i++) {
             final int idx = i;
             TextView t = Ui.text(this, tabs[i], 12.5f, Ui.bold(this),
-                    dashTab == i ? Color.WHITE : Ui.MUTED);
+                    dashTab == i ? Ui.ON_INK : Ui.MUTED);
             t.setGravity(Gravity.CENTER);
             t.setSingleLine(true);
             if (dashTab == i) t.setBackground(Ui.card(Ui.INK, 0, 999, this));
@@ -6356,7 +6357,7 @@ public class MainActivity extends Activity {
     }
 
     private TextView adminButton(String label) {
-        TextView b = Ui.text(this, label, 15, Ui.bold(this), Color.WHITE);
+        TextView b = Ui.text(this, label, 15, Ui.bold(this), Ui.ON_INK);
         b.setGravity(Gravity.CENTER);
         b.setBackground(Ui.card(Ui.INK, 0, 999, this));
         b.setPadding(Ui.dp(this, 22), Ui.dp(this, 13),
@@ -6468,7 +6469,7 @@ public class MainActivity extends Activity {
                     .remove("cached_update").putLong("last_check", 0).apply();
             trialToggle.setText(now ? "مفعلة" : "معطلة");
             trialToggle.setBackground(Ui.card(now ? Ui.INK : Ui.BEIGE, 0, 999, this));
-            trialToggle.setTextColor(now ? Color.WHITE : Ui.INK);
+            trialToggle.setTextColor(now ? Ui.ON_INK : Ui.INK);
         });
         Ui.press(trialToggle);
         trialRow.addView(trialToggle);
@@ -6518,7 +6519,7 @@ public class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable ringBg =
                 new android.graphics.drawable.GradientDrawable();
         ringBg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        ringBg.setColor(Color.WHITE);
+        ringBg.setColor(Ui.CARD);
         ringBg.setStroke(Ui.dp(this, 7), Ui.INK);
         ring.setBackground(ringBg);
         LinearLayout center = new LinearLayout(this);
@@ -6650,7 +6651,7 @@ public class MainActivity extends Activity {
     private TextView adminGhostButton(String label) {
         TextView b = Ui.text(this, label, 14, Ui.bold(this), Ui.INK);
         b.setGravity(Gravity.CENTER);
-        b.setBackground(Ui.card(Color.WHITE, Ui.BORDER, 999, this));
+        b.setBackground(Ui.card(Ui.CARD, Ui.BORDER, 999, this));
         b.setPadding(Ui.dp(this, 18), Ui.dp(this, 10),
                 Ui.dp(this, 18), Ui.dp(this, 10));
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
@@ -6665,9 +6666,9 @@ public class MainActivity extends Activity {
     /** حبة صغيرة لإجراءات الدعم والسجل. */
     private TextView adminPill(String label, boolean dark) {
         TextView b = Ui.text(this, label, 13, Ui.bold(this),
-                dark ? Color.WHITE : Ui.INK);
+                dark ? Ui.ON_INK : Ui.INK);
         b.setGravity(Gravity.CENTER);
-        b.setBackground(Ui.card(dark ? Ui.INK : Color.WHITE,
+        b.setBackground(Ui.card(dark ? Ui.INK : Ui.CARD,
                 dark ? 0 : Ui.BORDER, 999, this));
         b.setPadding(Ui.dp(this, 16), Ui.dp(this, 8),
                 Ui.dp(this, 16), Ui.dp(this, 8));
@@ -6688,7 +6689,7 @@ public class MainActivity extends Activity {
         row.setOrientation(LinearLayout.VERTICAL);
         row.setPadding(Ui.dp(this, 12), Ui.dp(this, 9),
                 Ui.dp(this, 12), Ui.dp(this, 9));
-        row.setBackground(Ui.card(fromAdmin ? Ui.BEIGE : Color.WHITE,
+        row.setBackground(Ui.card(fromAdmin ? Ui.BEIGE : Ui.CARD,
                 fromAdmin ? 0 : Ui.LINE, 14, this));
         row.addView(Ui.text(this, who, 11.5f, Ui.bold(this), Ui.FAINT));
         TextView t = Ui.text(this, text, 14, Ui.med(this), Ui.INK);
@@ -7589,11 +7590,11 @@ public class MainActivity extends Activity {
         String st = status == null || status.isEmpty() ? "غير محددة" : cleanVal(status);
         int bg = Ui.BEIGE, fg = Ui.MUTED;
         if (st.contains("مصادق") || st.contains("مقبول") || st.contains("مسدد")) {
-            bg = Color.rgb(233, 243, 236); fg = Color.rgb(46, 125, 79);
+            bg = Ui.GREEN_BG; fg = Ui.GREEN_FG;
         } else if (st.contains("مرفوض")) {
             bg = Ui.RED_BG; fg = Ui.RED;
         } else if (st.contains("انتظار") || st.contains("معالج")) {
-            bg = Color.rgb(250, 243, 224); fg = Color.rgb(154, 106, 0);
+            bg = Ui.AMBER_BG; fg = Ui.AMBER_FG;
         }
         TextView s = Ui.text(this, st, 12, Ui.bold(this), fg);
         s.setBackground(Ui.card(bg, 0, 999, this));
@@ -7616,7 +7617,7 @@ public class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable rd =
                 new android.graphics.drawable.GradientDrawable();
         rd.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        rd.setColor(Color.WHITE);
+        rd.setColor(Ui.CARD);
         rd.setStroke(Ui.dp(this, 13), qp >= 100 ? Color.rgb(46, 125, 79) : Ui.BEIGE);
         ring.setBackground(rd);
         LinearLayout center = new LinearLayout(this);
@@ -7799,9 +7800,9 @@ public class MainActivity extends Activity {
         Runnable render = () -> {
             for (int i = 0; i < 5; i++) {
                 boolean on = i == selDay[0];
-                dayBtns[i].setBackground(Ui.card(on ? Ui.INK : Color.WHITE,
+                dayBtns[i].setBackground(Ui.card(on ? Ui.INK : Ui.CARD,
                         on ? 0 : Ui.LINE, 18, this));
-                dayBtns[i].setTextColor(on ? Color.WHITE : Ui.INK);
+                dayBtns[i].setTextColor(on ? Ui.ON_INK : Ui.INK);
             }
             holder.removeAllViews();
             section(holder, "جدول " + Schedule.dayName(selDay[0]), "");
@@ -7838,7 +7839,7 @@ public class MainActivity extends Activity {
             b.setOnClickListener(v -> {
                 for (int j = 0; j < 2; j++) {
                     boolean on = j == idx;
-                    semBtns[j].setBackground(on ? Ui.card(Color.WHITE, 0, 12, this) : null);
+                    semBtns[j].setBackground(on ? Ui.card(Ui.CARD, 0, 12, this) : null);
                     semBtns[j].setTextColor(on ? Ui.INK : Ui.MUTED);
                 }
             });
@@ -7846,7 +7847,7 @@ public class MainActivity extends Activity {
             sem.addView(b, new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         }
-        semBtns[0].setBackground(Ui.card(Color.WHITE, 0, 12, this));
+        semBtns[0].setBackground(Ui.card(Ui.CARD, 0, 12, this));
         semBtns[0].setTextColor(Ui.INK);
         LinearLayout.LayoutParams semP = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -7944,9 +7945,9 @@ public class MainActivity extends Activity {
         show[0] = () -> {
             for (int i = 0; i < btns.length; i++) {
                 boolean on = i == sel[0];
-                btns[i].setBackground(Ui.card(on ? Ui.INK : Color.WHITE,
+                btns[i].setBackground(Ui.card(on ? Ui.INK : Ui.CARD,
                         on ? 0 : Ui.LINE, 999, this));
-                btns[i].setTextColor(on ? Color.WHITE : Ui.MUTED);
+                btns[i].setTextColor(on ? Ui.ON_INK : Ui.MUTED);
             }
             panelHolder.removeAllViews();
             View panel;
@@ -8016,11 +8017,11 @@ public class MainActivity extends Activity {
 
     /** بطاقة تسجيل كاملة كيما بروغرس بهوية التطبيق: بلا رقم خام وبلا قص. */
     private LinearLayout regCard(JSONObject c, boolean current) {
-        int fg = current ? Color.WHITE : Ui.INK;
+        int fg = current ? Ui.ON_INK : Ui.INK;
         int sub = current ? Ui.WAVE_BEIGE : Ui.MUTED;
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.card(current ? Ui.INK : Color.WHITE,
+        card.setBackground(Ui.card(current ? Ui.INK : Ui.CARD,
                 current ? 0 : Ui.LINE, 24, this));
         card.setElevation(Ui.dp(this, 1.5f));
         card.setPadding(Ui.dp(this, 18), Ui.dp(this, 16),
@@ -8108,6 +8109,142 @@ public class MainActivity extends Activity {
         card.addView(row);
     }
 
+
+    /** أيقونات شريطي النظام: داكنة نهارا، فاتحة ليلا. */
+    private void applySystemBars() {
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                        | (Ui.dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                                | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));
+    }
+
+    /** صف الوضع الليلي: صف إعدادات عادي بنفس حجم القوائم ومفتاح كبسولي. */
+    private void nightRow(LinearLayout list) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, Ui.dp(this, 11), 0, Ui.dp(this, 11));
+        row.setMinimumHeight(Ui.dp(this, 62));
+        FrameLayout box = new FrameLayout(this);
+        box.setBackground(Ui.card(Ui.BEIGE, Ui.BORDER, 14, this));
+        Icons icon = new Icons(this, Icons.MOON, Ui.INK, 2f);
+        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(
+                Ui.dp(this, 20), Ui.dp(this, 20));
+        ip.gravity = Gravity.CENTER;
+        box.addView(icon, ip);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
+                Ui.dp(this, 40), Ui.dp(this, 40));
+        bp.setMarginEnd(Ui.dp(this, 15));
+        row.addView(box, bp);
+        TextView title = Ui.text(this, "الوضع الليلي", 15, Ui.bold(this), Ui.INK);
+        row.addView(title, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        // مفتاح كبسولي زجاجي: مسار بيج ومقبض حبر فيه شمس/هلال
+        FrameLayout track = new FrameLayout(this);
+        track.setBackground(Ui.card(Ui.BEIGE, Ui.BORDER, 999, this));
+        track.setContentDescription("الوضع الليلي");
+        FrameLayout knob = new FrameLayout(this);
+        knob.setBackground(Ui.card(Ui.INK, 0, 999, this));
+        Icons knobIcon = new Icons(this, Ui.dark ? Icons.MOON : Icons.SUN,
+                Ui.ON_INK, 1.9f);
+        FrameLayout.LayoutParams kip = new FrameLayout.LayoutParams(
+                Ui.dp(this, 15), Ui.dp(this, 15));
+        kip.gravity = Gravity.CENTER;
+        knob.addView(knobIcon, kip);
+        FrameLayout.LayoutParams kp = new FrameLayout.LayoutParams(
+                Ui.dp(this, 26), Ui.dp(this, 26));
+        kp.gravity = Gravity.CENTER_VERTICAL
+                | (Ui.dark ? Gravity.END : Gravity.START);
+        kp.setMarginStart(Ui.dp(this, 3));
+        kp.setMarginEnd(Ui.dp(this, 3));
+        track.addView(knob, kp);
+        row.addView(track, new LinearLayout.LayoutParams(
+                Ui.dp(this, 54), Ui.dp(this, 32)));
+        row.setOnClickListener(v -> toggleNight(track));
+        Ui.press(row);
+        list.addView(row);
+    }
+
+    /**
+     * تبديل الوضع الليلي بانتقال دائرة حادة من مركز المفتاح تغطي
+     * الواجهة كلها: لقطة الثيم القديم فوق، ودائرة تتوسع تكشف الجديد
+     * داخلها، بلا crossfade. أبطأ من اللوكال بطلب محمد.
+     */
+    private void toggleNight(View anchor) {
+        View decor = getWindow().getDecorView();
+        int w = decor.getWidth(), h = decor.getHeight();
+        if (w <= 0 || h <= 0) return;
+        Bitmap shot = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        decor.draw(new Canvas(shot));
+        int[] aLoc = new int[2], dLoc = new int[2];
+        anchor.getLocationOnScreen(aLoc);
+        decor.getLocationOnScreen(dLoc);
+        final float cx = aLoc[0] - dLoc[0] + anchor.getWidth() / 2f;
+        final float cy = aLoc[1] - dLoc[1] + anchor.getHeight() / 2f;
+        ScrollView oldScroll = findScroll(currentView);
+        final int scrollY = oldScroll == null ? 0 : oldScroll.getScrollY();
+
+        Ui.save(this, !Ui.dark);
+        getWindow().setBackgroundDrawable(
+                new android.graphics.drawable.ColorDrawable(Ui.BG));
+        applySystemBars();
+        shellRef.setBackgroundColor(Ui.BG);
+        rootRef.setBackgroundColor(Ui.BG);
+        nav.setBackground(Ui.card(Ui.INK, 0, 26, this));
+        topScrim.setBackground(new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Ui.BG, Color.TRANSPARENT}));
+        suppressAnim = true;
+        try {
+            select(4);
+            subScreen("الإعدادات", settingsBody());
+        } finally {
+            suppressAnim = false;
+        }
+        if (scrollY > 0) {
+            ScrollView fresh = findScroll(currentView);
+            if (fresh != null) fresh.post(() -> fresh.scrollTo(0, scrollY));
+        }
+
+        final float maxR = (float) Math.hypot(
+                Math.max(cx, w - cx), Math.max(cy, h - cy));
+        final float[] radius = {0f};
+        View overlay = new View(this) {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Path hole = new android.graphics.Path();
+
+            @Override protected void onDraw(Canvas canvas) {
+                hole.reset();
+                hole.addCircle(cx, cy, radius[0], android.graphics.Path.Direction.CW);
+                canvas.save();
+                canvas.clipOutPath(hole);
+                canvas.drawBitmap(shot, 0, 0, paint);
+                canvas.restore();
+            }
+        };
+        overlay.setClickable(true);
+        shellRef.addView(overlay, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        android.animation.ValueAnimator anim =
+                android.animation.ValueAnimator.ofFloat(0f, maxR);
+        anim.setDuration(1600);
+        anim.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+        anim.addUpdateListener(a -> {
+            radius[0] = (Float) a.getAnimatedValue();
+            overlay.invalidate();
+        });
+        anim.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator a) {
+                shellRef.removeView(overlay);
+                shot.recycle();
+            }
+        });
+        anim.start();
+    }
+
     private View settingsBody() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -8133,6 +8270,8 @@ public class MainActivity extends Activity {
 
         mealsSection(col, "التطبيق");
         LinearLayout list = mealsCard();
+        nightRow(list);
+        divider(list);
         String[][] rows = {
                 {"الإشعارات", "notifications"},
                 {"تذكير الحصص", "class_reminder"},
@@ -8185,7 +8324,7 @@ public class MainActivity extends Activity {
         box.addView(pin, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
-        TextView save = Ui.text(this, "تفعيل القفل", 15, Ui.bold(this), Color.WHITE);
+        TextView save = Ui.text(this, "تفعيل القفل", 15, Ui.bold(this), Ui.ON_INK);
         save.setGravity(Gravity.CENTER);
         save.setBackground(Ui.card(Ui.INK, 0, 999, this));
         save.setPadding(Ui.dp(this, 22), Ui.dp(this, 13), Ui.dp(this, 22), Ui.dp(this, 13));

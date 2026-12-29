@@ -1,9 +1,9 @@
 {
-  "versionCode": 50,
-  "versionName": "0.9.29",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.29-ad8c9beb.apk",
+  "versionCode": 51,
+  "versionName": "0.9.30",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.30-6235f721.apk",
   "size": 2519921,
-  "sha256": "ad8c9beb682dc1513e269c703e258796a98c431137bb1dc6872720a02ad3c24b",
+  "sha256": "6235f72164e9e75b9522dabb6ca540224773ddc57c1f42c63e4becc104df8948",
   "mandatory": false,
-  "notes": "إصلاح حجز الوجبات: المطاعم وحجوزاتي"
+  "notes": "الوضع الليلي بانتقال دائرة من المفتاح"
 }

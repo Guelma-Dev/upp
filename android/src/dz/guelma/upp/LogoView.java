@@ -30,8 +30,8 @@ public class LogoView extends View {
     public void setDarkTile(boolean dark) {
         darkTile = dark;
         bg.setColor(dark ? Ui.INK : android.graphics.Color.WHITE);
-        stroke.setColor(dark ? Ui.BG : Ui.INK);
-        dot.setColor(dark ? Ui.BEIGE : Ui.INK);
+        stroke.setColor(dark ? Ui.BG : android.graphics.Color.rgb(20, 19, 17));
+        dot.setColor(dark ? Ui.BEIGE : android.graphics.Color.rgb(20, 19, 17));
         invalidate();
     }
 

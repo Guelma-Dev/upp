@@ -21,6 +21,9 @@ public class SplashActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        Ui.load(this);
+        getWindow().setBackgroundDrawable(
+                new android.graphics.drawable.ColorDrawable(Ui.BG));
         Session.migrateLegacy(this);
         boolean loggedIn = Session.hasAccount(this);
 
@@ -32,8 +35,9 @@ public class SplashActivity extends Activity {
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                         | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                         | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                        | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-                        | (loggedIn ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : 0));
+                        | (Ui.dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
+                        | (loggedIn && !Ui.dark
+                                ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : 0));
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Ui.BG);

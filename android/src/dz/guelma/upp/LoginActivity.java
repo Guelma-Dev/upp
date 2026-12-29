@@ -41,6 +41,9 @@ public class LoginActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        Ui.load(this);
+        getWindow().setBackgroundDrawable(
+                new android.graphics.drawable.ColorDrawable(Ui.BG));
         // شاشة كاملة: العلوي أسود بأيقونات فاتحة فوق الموجة،
         // والسفلي بلون الخلفية بأيقونات داكنة، بلا فراغ أسود
         getWindow().setStatusBarColor(Color.TRANSPARENT);
@@ -49,7 +52,8 @@ public class LoginActivity extends Activity {
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                         | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                         | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                        | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+                        | (Ui.dark ? 0
+                                : View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));
         waveFullH = Ui.dp(this, 306);
 
         ScrollView scroll = new ScrollView(this);
@@ -175,7 +179,7 @@ public class LoginActivity extends Activity {
         rp.topMargin = Ui.dp(this, 18);
         rp.bottomMargin = Ui.dp(this, 20);
         row.setLayoutParams(rp);
-        checkMark = Ui.text(this, "✓", 14, Ui.black(this), Color.WHITE);
+        checkMark = Ui.text(this, "✓", 14, Ui.black(this), Ui.ON_INK);
         checkMark.setGravity(Gravity.CENTER);
         checkMark.setBackground(Ui.card(Ui.INK, 0, 7, this));
         row.addView(checkMark, new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
@@ -191,7 +195,7 @@ public class LoginActivity extends Activity {
         loginBtn.setText("تسجيل الدخول");
         loginBtn.setTextSize(16);
         loginBtn.setTypeface(Ui.bold(this));
-        loginBtn.setTextColor(Color.WHITE);
+        loginBtn.setTextColor(Ui.ON_INK);
         loginBtn.setAllCaps(false);
         loginBtn.setBackground(Ui.card(Ui.INK, 0, 18, this));
         loginBtn.setElevation(Ui.dp(this, 6));
@@ -254,7 +258,7 @@ public class LoginActivity extends Activity {
     }
 
     private TextView label(String s) {
-        TextView t = Ui.text(this, s, 13.5f, Ui.bold(this), Color.rgb(85, 82, 74));
+        TextView t = Ui.text(this, s, 13.5f, Ui.bold(this), Ui.MUTED);
         t.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), Ui.dp(this, 7));
         return t;
     }
@@ -277,7 +281,7 @@ public class LoginActivity extends Activity {
         c.setOrientation(LinearLayout.HORIZONTAL);
         c.setGravity(Gravity.CENTER_VERTICAL);
         c.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), 0);
-        c.setBackground(Ui.card(Color.WHITE, Ui.LINE, 18, this));
+        c.setBackground(Ui.card(Ui.CARD, Ui.LINE, 18, this));
         c.setElevation(Ui.dp(this, 2));
         c.addView(input, new LinearLayout.LayoutParams(
                 0, Ui.dp(this, 56), 1f));
@@ -286,7 +290,7 @@ public class LoginActivity extends Activity {
 
     private void focusCard(EditText input, LinearLayout card, ScrollView scroll) {
         input.setOnFocusChangeListener((v, hasFocus) -> {
-            card.setBackground(Ui.card(Color.WHITE,
+            card.setBackground(Ui.card(Ui.CARD,
                     hasFocus ? Ui.INK : Ui.LINE, 18, this));
             if (hasFocus) scroll.postDelayed(() -> card.requestRectangleOnScreen(
                     new android.graphics.Rect(0, 0, card.getWidth(), card.getHeight()),
@@ -298,8 +302,8 @@ public class LoginActivity extends Activity {
         input.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             public void onTextChanged(CharSequence s, int a, int b, int c) {
-                card.setBackground(Ui.card(Color.WHITE, Ui.LINE, 18, LoginActivity.this));
-                label.setTextColor(Color.rgb(85, 82, 74));
+                card.setBackground(Ui.card(Ui.CARD, Ui.LINE, 18, LoginActivity.this));
+                label.setTextColor(Ui.MUTED);
                 errorText.setVisibility(View.GONE);
             }
             public void afterTextChanged(Editable s) { }
