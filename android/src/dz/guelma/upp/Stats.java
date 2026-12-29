@@ -92,11 +92,14 @@ final class Stats {
 
     /** نشر إعلان شريط من قسم المسؤول (يخزن في الخادم ويدفع FCM إن ربط). */
     static void publishAnnouncement(Context c, String title, String body,
+                                    String wilaya, boolean enabled,
                                     Done done) {
         try {
             JSONObject b = new JSONObject();
             b.put("title", title);
             b.put("body", body);
+            b.put("wilaya", wilaya == null ? "" : wilaya.trim());
+            b.put("enabled", enabled);
             b.put("clientId", java.util.UUID.randomUUID().toString());
             call(c, "POST", "/api/admin/announcements", b, done);
         } catch (Exception e) { done.onDone(null, "error"); }
@@ -104,11 +107,12 @@ final class Stats {
 
     /** إرسال إشعار من قسم المسؤول عبر الخادم (FCM إن ربط، وإلا يسجل فقط). */
     static void sendNotification(Context c, String title, String body,
-                                 Done done) {
+                                 long scheduleAtSec, Done done) {
         try {
             JSONObject b = new JSONObject();
             b.put("title", title);
             b.put("body", body);
+            if (scheduleAtSec > 0) b.put("scheduleAt", scheduleAtSec);
             b.put("clientId", java.util.UUID.randomUUID().toString());
             call(c, "POST", "/api/admin/notifications", b, done);
         } catch (Exception e) { done.onDone(null, "error"); }
@@ -140,19 +144,225 @@ final class Stats {
         call(c, "GET", "/api/notifications", null, done);
     }
 
-    /** رسالة دعم من الطالب تصل لقسم المسؤول عبر الخادم. */
+    // ------------------------------------------------ دعم قابل للرد
+    // على نمط وجبات الجامعة: كل رسالة بسر محادثة عشوائي يبقى في
+    // هذا الهاتف مشفرا (Store)، والخادم يخزن هاشه فقط، وبه وحده
+    // يقرأ الطالب رد المسؤول ويرسل متابعة. بلا اسم ولا رقم تسجيل.
+
+    private static JSONArray supportThreads(Context c) {
+        try {
+            String raw = Store.cached(c, "supportThreads");
+            return raw == null ? new JSONArray() : new JSONArray(raw);
+        } catch (Exception e) { return new JSONArray(); }
+    }
+
+    private static void saveSupportThreads(Context c, JSONArray a) {
+        Store.put(c, "supportThreads", a.toString());
+    }
+
+    private static void rememberThread(Context c, long id, String secret) {
+        JSONArray a = supportThreads(c);
+        JSONArray out = new JSONArray();
+        try {
+            JSONObject t = new JSONObject();
+            t.put("id", id);
+            t.put("secret", secret);
+            t.put("seen", 0);
+            out.put(t);
+            for (int i = 0; i < a.length() && out.length() < 20; i++) {
+                JSONObject o = a.optJSONObject(i);
+                if (o != null && o.optLong("id") != id) out.put(o);
+            }
+        } catch (Exception ignored) { }
+        saveSupportThreads(c, out);
+        Push.subscribeSupport(secret);
+    }
+
+    static boolean hasSupportThreads(Context c) {
+        return supportThreads(c).length() > 0;
+    }
+
+    /** اشتراك مواضيع محادثات الدعم حتى يصل تنبيه الرد فورا. */
+    static void subscribeSupportTopics(Context c) {
+        JSONArray a = supportThreads(c);
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o != null) Push.subscribeSupport(o.optString("secret"));
+        }
+    }
+
+    /** رسالة دعم من الطالب: مجهولة، بسر محادثة ومعرف إرسال للمنع من التكرار. */
     static void sendSupport(Context c, String text, Done done) {
         try {
+            final String secret = UUID.randomUUID().toString();
             JSONObject b = new JSONObject();
-            b.put("installId", installId(c));
             b.put("text", text);
-            call(c, "POST", "/api/support", b, done);
+            b.put("threadId", secret);
+            b.put("clientId", UUID.randomUUID().toString());
+            b.put("version", Updater.installedName(c));
+            call(c, "POST", "/api/support", b, (r, err) -> {
+                if (err == null && r != null && r.optLong("id") > 0)
+                    rememberThread(c, r.optLong("id"), secret);
+                done.onDone(r, err);
+            });
         } catch (Exception e) { done.onDone(null, "error"); }
     }
 
-    /** رسائل الدعم الواردة للمسؤول من الخادم. */
+    /** محادثاتي وردود المسؤول عليها، بأسرار هذا الهاتف فقط. */
+    static void fetchMySupport(Context c, Done done) {
+        try {
+            JSONArray threads = supportThreads(c);
+            JSONArray list = new JSONArray();
+            for (int i = 0; i < threads.length(); i++) {
+                JSONObject o = threads.optJSONObject(i);
+                if (o == null) continue;
+                JSONObject t = new JSONObject();
+                t.put("id", o.optLong("id"));
+                t.put("threadId", o.optString("secret"));
+                list.put(t);
+            }
+            if (list.length() == 0) {
+                done.onDone(new JSONObject()
+                        .put("ok", true)
+                        .put("conversations", new JSONArray()), null);
+                return;
+            }
+            JSONObject b = new JSONObject();
+            b.put("threads", list);
+            call(c, "POST", "/api/support/replies", b, done);
+        } catch (Exception e) { done.onDone(null, "error"); }
+    }
+
+    /** متابعة الطالب في محادثته نفسها. */
+    static void followUpSupport(Context c, long id, String text, Done done) {
+        try {
+            String secret = "";
+            JSONArray a = supportThreads(c);
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i);
+                if (o != null && o.optLong("id") == id)
+                    secret = o.optString("secret");
+            }
+            if (secret.isEmpty()) { done.onDone(null, "error"); return; }
+            JSONObject b = new JSONObject();
+            b.put("id", id);
+            b.put("threadId", secret);
+            b.put("text", text);
+            b.put("clientId", UUID.randomUUID().toString());
+            call(c, "POST", "/api/support/followup", b, done);
+        } catch (Exception e) { done.onDone(null, "error"); }
+    }
+
+    /**
+     * عند فتح التطبيق: جلب ردود الدعم، وتنبيه محلي مرة واحدة لكل
+     * رد جديد (نفس معرف sup-N الذي يحمله دفع FCM، فلا تكرار).
+     */
+    static void checkSupportRepliesAsync(Context c) {
+        final Context app = c.getApplicationContext();
+        if (!hasSupportThreads(app)) return;
+        subscribeSupportTopics(app);
+        SharedPreferences p = prefs(app);
+        long now = System.currentTimeMillis();
+        if (now - p.getLong("support_check_at", 0) < 60000) return;
+        p.edit().putLong("support_check_at", now).apply();
+        fetchMySupport(app, (r, err) -> {
+            if (err != null || r == null) return;
+            JSONArray convs = r.optJSONArray("conversations");
+            if (convs == null) return;
+            JSONArray threads = supportThreads(app);
+            boolean changed = false;
+            for (int i = 0; i < convs.length(); i++) {
+                JSONObject conv = convs.optJSONObject(i);
+                if (conv == null) continue;
+                JSONArray replies = conv.optJSONArray("replies");
+                int adminCount = 0;
+                long lastAdminId = 0;
+                if (replies != null)
+                    for (int j = 0; j < replies.length(); j++) {
+                        JSONObject rep = replies.optJSONObject(j);
+                        if (rep != null && "admin".equals(rep.optString("from"))) {
+                            adminCount++;
+                            lastAdminId = rep.optLong("id");
+                        }
+                    }
+                for (int k = 0; k < threads.length(); k++) {
+                    JSONObject t = threads.optJSONObject(k);
+                    if (t == null || t.optLong("id") != conv.optLong("id"))
+                        continue;
+                    if (adminCount > t.optInt("seen", 0)) {
+                        Notify.showPushOnce(app, "sup-" + lastAdminId,
+                                "رد على رسالة الدعم",
+                                "وصلك رد من المسؤول، افتح قسم الدعم");
+                        try { t.put("seen", adminCount); } catch (Exception ignored) { }
+                        changed = true;
+                    }
+                }
+            }
+            if (changed) saveSupportThreads(app, threads);
+        });
+    }
+
+    /** رسائل الدعم الواردة للمسؤول، صفحة صفحة كيما وجبات الجامعة. */
     static void fetchSupport(Context c, Done done) {
-        call(c, "GET", "/api/admin/support", null, done);
+        fetchSupportPage(c, 0, done);
+    }
+
+    static void fetchSupportPage(Context c, long offset, Done done) {
+        call(c, "GET", "/api/admin/support?limit=50&offset=" + offset,
+                null, done);
+    }
+
+    /** رد المسؤول على رسالة دعم: يصل صاحبها في محادثته وينبهه. */
+    static void replySupport(Context c, long id, String text, Done done) {
+        try {
+            JSONObject b = new JSONObject();
+            b.put("id", id);
+            b.put("text", text);
+            b.put("replyId", UUID.randomUUID().toString());
+            call(c, "POST", "/api/admin/support/reply", b, done);
+        } catch (Exception e) { done.onDone(null, "error"); }
+    }
+
+    static void supportRead(Context c, long id, boolean read, Done done) {
+        try {
+            JSONObject b = new JSONObject();
+            b.put("id", id);
+            b.put("read", read);
+            call(c, "POST", "/api/admin/support/read", b, done);
+        } catch (Exception e) { done.onDone(null, "error"); }
+    }
+
+    static void supportDelete(Context c, long id, Done done) {
+        try {
+            JSONObject b = new JSONObject();
+            b.put("id", id);
+            call(c, "POST", "/api/admin/support/delete", b, done);
+        } catch (Exception e) { done.onDone(null, "error"); }
+    }
+
+    /** عملية جماعية: تعليم الكل كمقروءة، حذف المقروءة، حذف الكل. */
+    static void supportBulk(Context c, String action, String scope,
+                            Done done) {
+        try {
+            JSONObject b = new JSONObject();
+            b.put("action", action);
+            b.put("scope", scope);
+            call(c, "POST", "/api/admin/support/bulk", b, done);
+        } catch (Exception e) { done.onDone(null, "error"); }
+    }
+
+    /** سجل الإشعارات والإعلانات المرسلة، للحذف كيما وجبات الجامعة. */
+    static void fetchHistory(Context c, Done done) {
+        call(c, "GET", "/api/admin/history", null, done);
+    }
+
+    static void deleteHistory(Context c, String kind, long id, Done done) {
+        try {
+            JSONObject b = new JSONObject();
+            b.put("kind", kind);
+            b.put("id", id);
+            call(c, "POST", "/api/admin/history/delete", b, done);
+        } catch (Exception e) { done.onDone(null, "error"); }
     }
 
     /** إعلانات الخادم لشريط الرئيسية (تكمل announcements.json من القناة). */

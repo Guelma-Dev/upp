@@ -1,9 +1,9 @@
 {
-  "versionCode": 37,
-  "versionName": "0.9.16",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.16-33058389.apk",
-  "size": 2487153,
-  "sha256": "3305838958d43558cf320c78c1d678872d7d838c0c3a2b8f953055f8351d5fd4",
+  "versionCode": 38,
+  "versionName": "0.9.17",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.17-b3760b19.apk",
+  "size": 2499441,
+  "sha256": "b3760b198c5dc7c2d85d51f667d7e27491c246e65e0d504081ec5acea5507958",
   "mandatory": false,
-  "notes": "إصلاح تكرار الإشعارات"
+  "notes": "قسم المسؤول كيما وجبات الجامعة، والدعم صار يرد عليه"
 }

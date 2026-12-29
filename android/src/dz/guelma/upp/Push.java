@@ -20,6 +20,16 @@ final class Push {
         return true;
     }
 
+    /** موضوع محادثة دعم واحدة: upp-support-<أول 32 من هاش السر>. */
+    static void subscribeSupport(String secret) {
+        if (secret == null || secret.isEmpty()) return;
+        try {
+            String topic = "upp-support-"
+                    + Crypto.sha256Hex(secret).substring(0, 32);
+            FirebaseMessaging.getInstance().subscribeToTopic(topic);
+        } catch (Throwable ignored) { }
+    }
+
     static String token(Context c) {
         return c.getSharedPreferences("upp_push", Context.MODE_PRIVATE)
                 .getString("fcm_token", "");

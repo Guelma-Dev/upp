@@ -41,7 +41,7 @@ import urllib.request
 from collections import deque
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 DB_PATH = os.environ.get("DATABASE_PATH", os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "upp-admin.db"))
@@ -74,22 +74,32 @@ GS_TOKEN_RE = re.compile(r"(?<![0-9A-Za-z_])\"?token\"?\s*[:=]\s*\"?[^\s\",&}]+"
 CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 GET_PATHS = {"/health", "/api/notifications", "/api/announcements",
-             "/api/admin/stats", "/api/admin/support"}
-POST_PATHS = {"/api/events", "/api/support", "/api/gs/sign",
+             "/api/admin/stats", "/api/admin/support", "/api/admin/history"}
+POST_PATHS = {"/api/events", "/api/support", "/api/support/replies",
+              "/api/support/followup", "/api/gs/sign",
               "/api/admin/claim", "/api/admin/password",
-              "/api/admin/announcements", "/api/admin/notifications"}
+              "/api/admin/announcements", "/api/admin/notifications",
+              "/api/admin/support/reply", "/api/admin/support/read",
+              "/api/admin/support/delete", "/api/admin/support/bulk",
+              "/api/admin/history/delete"}
 
 SCHEMA = """
     CREATE TABLE IF NOT EXISTS events(
         install_id TEXT, event TEXT, version TEXT, version_code INTEGER,
         wilaya TEXT, day TEXT, ts BIGINT);
     CREATE TABLE IF NOT EXISTS announcements(
-        id {serial}, title TEXT, body TEXT, ts BIGINT, client_id TEXT);
+        id {serial}, title TEXT, body TEXT, ts BIGINT, client_id TEXT,
+        wilaya TEXT, enabled INTEGER DEFAULT 1, scheduled_at BIGINT);
     CREATE TABLE IF NOT EXISTS notifications(
         id {serial}, title TEXT, body TEXT, pushed INTEGER, ts BIGINT,
-        client_id TEXT);
+        client_id TEXT, scheduled_at BIGINT);
     CREATE TABLE IF NOT EXISTS support(
-        id {serial}, install_id TEXT, text TEXT, ts BIGINT);
+        id {serial}, install_id TEXT, text TEXT, ts BIGINT,
+        is_read INTEGER DEFAULT 0, thread_hash TEXT, client_id TEXT,
+        version TEXT);
+    CREATE TABLE IF NOT EXISTS support_replies(
+        id {serial}, support_id INTEGER, sender TEXT, text TEXT,
+        ts BIGINT, client_id TEXT);
     CREATE TABLE IF NOT EXISTS admin_auth(
         id INTEGER PRIMARY KEY, salt TEXT, hash TEXT, ts BIGINT);
 """
@@ -209,6 +219,27 @@ class Conn:
                 self.cur.execute(
                     f"CREATE UNIQUE INDEX IF NOT EXISTS {table}_client_id_idx "
                     f"ON {table}(client_id) WHERE client_id IS NOT NULL")
+            # دعم قابل للرد (على نمط وجبات الجامعة): سر المحادثة
+            # يخزن بهاشه فقط، والردود في جدولها، والمقروء علم.
+            for col, typ in (("is_read", "INTEGER DEFAULT 0"),
+                             ("thread_hash", "TEXT"),
+                             ("client_id", "TEXT"), ("version", "TEXT")):
+                self.cur.execute(
+                    f"ALTER TABLE support ADD COLUMN IF NOT EXISTS "
+                    f"{col} {typ}")
+            for table, cols in (
+                    ("announcements", (("wilaya", "TEXT"),
+                                       ("enabled", "INTEGER DEFAULT 1"),
+                                       ("scheduled_at", "BIGINT"))),
+                    ("notifications", (("scheduled_at", "BIGINT"),))):
+                for col, typ in cols:
+                    self.cur.execute(
+                        f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS "
+                        f"{col} {typ}")
+            for table in ("support", "support_replies"):
+                self.cur.execute(
+                    f"CREATE UNIQUE INDEX IF NOT EXISTS {table}_client_id_idx "
+                    f"ON {table}(client_id) WHERE client_id IS NOT NULL")
             self.raw.commit()
         else:
             self.raw = sqlite3.connect(DB_PATH)
@@ -221,6 +252,29 @@ class Conn:
                 if "client_id" not in cols:
                     self.raw.execute(
                         f"ALTER TABLE {table} ADD COLUMN client_id TEXT")
+                self.raw.execute(
+                    f"CREATE UNIQUE INDEX IF NOT EXISTS {table}_client_id_idx "
+                    f"ON {table}(client_id) WHERE client_id IS NOT NULL")
+            for table, extra in (
+                    ("announcements", (("wilaya", "TEXT"),
+                                       ("enabled", "INTEGER DEFAULT 1"),
+                                       ("scheduled_at", "BIGINT"))),
+                    ("notifications", (("scheduled_at", "BIGINT"),))):
+                have = [r[1] for r in self.raw.execute(
+                    f"PRAGMA table_info({table})")]
+                for col, typ in extra:
+                    if col not in have:
+                        self.raw.execute(
+                            f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+            cols = [r[1] for r in self.raw.execute(
+                "PRAGMA table_info(support)")]
+            for col, typ in (("is_read", "INTEGER DEFAULT 0"),
+                             ("thread_hash", "TEXT"),
+                             ("client_id", "TEXT"), ("version", "TEXT")):
+                if col not in cols:
+                    self.raw.execute(
+                        f"ALTER TABLE support ADD COLUMN {col} {typ}")
+            for table in ("support", "support_replies"):
                 self.raw.execute(
                     f"CREATE UNIQUE INDEX IF NOT EXISTS {table}_client_id_idx "
                     f"ON {table}(client_id) WHERE client_id IS NOT NULL")
@@ -249,7 +303,7 @@ def db():
     return Conn()
 
 
-def fcm_send(title, body, notif_key=""):
+def fcm_send(title, body, notif_key="", topic=None, kind="announcement"):
     """دفع FCM لموضوع الإعلانات إن ربط، ويرجع True عند الإرسال فعلا."""
     creds_path = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", "")
     creds_json = os.environ.get("FCM_SERVICE_ACCOUNT_JSON", "")
@@ -276,10 +330,10 @@ def fcm_send(title, body, notif_key=""):
         # Data-only عمدا: بلا notification payload لا يعرض النظام نسخة
         # وحده في الخلفية ثم يعرض التطبيق ثانية عند الجلب؛ PushService
         # يعرض مرة واحدة بمعرف ثابت ويمنع التكرار مع جلب الخادم.
-        payload = {"message": {"topic": FCM_TOPIC,
+        payload = {"message": {"topic": topic or FCM_TOPIC,
                                "android": {"priority": "high",
                                            "collapse_key": notif_key or "upp"},
-                               "data": {"type": "announcement",
+                               "data": {"type": kind,
                                         "id": notif_key,
                                         "title": title, "body": body}}}
         req = urllib.request.Request(
@@ -291,6 +345,46 @@ def fcm_send(title, body, notif_key=""):
         return True
     except Exception:
         return False
+
+
+def schedule_push(table, row_id, title, body, at):
+    """دفع FCM عند وقت الجدولة؛ الصف يظهر داخل التطبيق من وقته
+    حتى لو أعيد تشغيل الخادم (يعاد جدولته عند الإقلاع)."""
+    delay = max(0, at - int(time.time()))
+    prefix = "ann-" if table == "announcements" else "srv-"
+
+    def fire():
+        pushed = fcm_send(title, body, prefix + str(row_id))
+        if pushed and table == "notifications":
+            try:
+                conn = db()
+                conn.execute(
+                    "UPDATE notifications SET pushed=1 WHERE id=?",
+                    (row_id,))
+                conn.commit()
+                conn.close()
+            except Exception:
+                pass
+
+    timer = threading.Timer(delay, fire)
+    timer.daemon = True
+    timer.start()
+
+
+def reschedule_pending():
+    try:
+        conn = db()
+        now = int(time.time())
+        for table in ("announcements", "notifications"):
+            for r in conn.execute(
+                    f"SELECT id,title,body,scheduled_at FROM {table} "
+                    "WHERE scheduled_at IS NOT NULL AND scheduled_at>?",
+                    (now,)):
+                schedule_push(table, r["id"], r["title"], r["body"],
+                              r["scheduled_at"])
+        conn.close()
+    except Exception:
+        pass
 
 
 class HttpError(Exception):
@@ -485,7 +579,7 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path_only()
         ip = self.client_ip()
         if path == "/health":
-            return self.reply(200, {"ok": True})
+            return self.reply(200, {"ok": True, "supportReplies": True})
         if path in POST_PATHS:
             return self.reply_method_not_allowed("POST")
         if self.is_admin_path(path):
@@ -500,25 +594,40 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/notifications":
                 rows = conn.execute(
                     "SELECT id,title,body,ts FROM notifications "
-                    "ORDER BY id DESC LIMIT 20").fetchall()
+                    "WHERE scheduled_at IS NULL OR scheduled_at<=? "
+                    "ORDER BY id DESC LIMIT 20",
+                    (int(time.time()),)).fetchall()
                 return self.reply(200, {"ok": True, "notifications": [
                     dict(r) for r in rows]})
             if path == "/api/announcements":
                 rows = conn.execute(
-                    "SELECT id,title,body FROM announcements "
-                    "ORDER BY id DESC LIMIT 5").fetchall()
+                    "SELECT id,title,body,wilaya FROM announcements "
+                    "WHERE COALESCE(enabled,1)=1 AND "
+                    "(scheduled_at IS NULL OR scheduled_at<=?) "
+                    "ORDER BY id DESC LIMIT 5",
+                    (int(time.time()),)).fetchall()
                 return self.reply(200, {"ok": True, "announcements": [
-                    {"id": "srv-" + str(r["id"]), "title": r["title"],
-                     "body": r["body"]} for r in rows]})
+                    {"id": "ann-" + str(r["id"]), "title": r["title"],
+                     "body": r["body"], "wilaya": r["wilaya"] or ""}
+                    for r in rows]})
             if self.is_admin_path(path):
                 if not self.admin_gate(conn, ip):
                     return
                 if path == "/api/admin/support":
-                    rows = conn.execute(
-                        "SELECT id,text,ts FROM support ORDER BY id DESC "
-                        "LIMIT 100").fetchall()
-                    return self.reply(200, {"ok": True, "support": [
-                        dict(r) for r in rows]})
+                    return self.admin_support_list(conn)
+                if path == "/api/admin/history":
+                    notifs = conn.execute(
+                        "SELECT id,title,body,ts,scheduled_at,pushed "
+                        "FROM notifications ORDER BY id DESC LIMIT 50"
+                    ).fetchall()
+                    anns = conn.execute(
+                        "SELECT id,title,body,ts,scheduled_at,wilaya,enabled "
+                        "FROM announcements ORDER BY id DESC LIMIT 50"
+                    ).fetchall()
+                    return self.reply(200, {
+                        "ok": True,
+                        "notifications": [dict(r) for r in notifs],
+                        "announcements": [dict(r) for r in anns]})
                 if path == "/api/admin/stats":
                     return self.reply(200, {"ok": True,
                                             "stats": self.stats(conn)})
@@ -549,9 +658,15 @@ class Handler(BaseHTTPRequestHandler):
             versions[v] = versions.get(v, 0) + 1
             w = (r["wilaya"] or "").strip() or "غير معروفة"
             wilayas[w] = wilayas.get(w, 0) + 1
+        support_unread = conn.execute(
+            "SELECT COUNT(*) n FROM support WHERE COALESCE(is_read,0)=0"
+        ).fetchone()["n"]
+        support_total = conn.execute(
+            "SELECT COUNT(*) n FROM support").fetchone()["n"]
         return {"installs": installs, "loginsToday": logins_today,
                 "activeWeek": active_week, "versions": versions,
-                "wilayas": wilayas}
+                "wilayas": wilayas, "supportUnread": support_unread,
+                "supportTotal": support_total}
 
     # ------------------------------------------------------------ POST
     def do_POST(self):
@@ -587,8 +702,15 @@ class Handler(BaseHTTPRequestHandler):
             if retry:
                 return self.reply_rate_limited(retry)
             return self.handle_events(data)
+        if path in ("/api/support/replies", "/api/support/followup"):
+            retry = rate_hit([(f"support-read:{ip}", 60, 600)])
+            if retry:
+                return self.reply_rate_limited(retry)
+            if path == "/api/support/replies":
+                return self.handle_support_replies(data)
+            return self.handle_support_followup(data)
         if path == "/api/support":
-            raw_id = data.get("installId")
+            raw_id = data.get("installId") or data.get("threadId")
             id_key = hashlib.sha256(
                 (raw_id if isinstance(raw_id, str) else "").encode()
             ).hexdigest()[:32]
@@ -613,6 +735,16 @@ class Handler(BaseHTTPRequestHandler):
             if path in ("/api/admin/announcements",
                         "/api/admin/notifications"):
                 return self.handle_publish(conn, path, data)
+            if path == "/api/admin/support/reply":
+                return self.handle_admin_support_reply(conn, data)
+            if path == "/api/admin/support/read":
+                return self.handle_admin_support_read(conn, data)
+            if path == "/api/admin/support/delete":
+                return self.handle_admin_support_delete(conn, data)
+            if path == "/api/admin/support/bulk":
+                return self.handle_admin_support_bulk(conn, data)
+            if path == "/api/admin/history/delete":
+                return self.handle_admin_history_delete(conn, data)
             return self.reply(404, {"ok": False, "error": "not_found"})
         finally:
             conn.close()
@@ -659,25 +791,300 @@ class Handler(BaseHTTPRequestHandler):
             conn.close()
         return self.reply(200, {"ok": True})
 
-    def handle_support(self, data):
-        install_id = data.get("installId")
-        if not isinstance(install_id, str) or not INSTALL_ID_RE.fullmatch(
-                install_id):
-            return self.reply(400, {"ok": False, "error": "bad_install_id"})
+    @staticmethod
+    def _support_text(data):
         text = data.get("text")
         if not isinstance(text, str):
-            return self.reply(400, {"ok": False, "error": "empty"})
+            return None
         text = text.strip()
         if not text or len(text) > 2000 or CONTROL_RE.search(text):
+            return None
+        return text
+
+    @staticmethod
+    def _uuid_or_none(value):
+        if value is None:
+            return None
+        if isinstance(value, str) and INSTALL_ID_RE.fullmatch(value):
+            return value
+        return False
+
+    def handle_support(self, data):
+        # على نمط وجبات الجامعة: رسالة مجهولة، سر محادثة عشوائي
+        # من هاتف الطالب يخزن بهاشه فقط، وبه وحده يقرأ الرد.
+        # installId يقبل من النسخ القديمة ولا يخزن في الرسائل الجديدة.
+        install_id = self._uuid_or_none(data.get("installId"))
+        thread_id = self._uuid_or_none(data.get("threadId"))
+        client_id = self._uuid_or_none(data.get("clientId"))
+        if install_id is False or thread_id is False or client_id is False:
+            return self.reply(400, {"ok": False, "error": "bad_id"})
+        if not install_id and not thread_id:
+            return self.reply(400, {"ok": False, "error": "bad_install_id"})
+        text = self._support_text(data)
+        if text is None:
             return self.reply(400, {"ok": False, "error": "bad_text"})
+        version = data.get("version", "")
+        if not isinstance(version, str) or (
+                version and not VERSION_RE.fullmatch(version)):
+            version = ""
+        thread_hash = (hashlib.sha256(thread_id.encode()).hexdigest()
+                       if thread_id else None)
         conn = db()
         try:
-            conn.execute("INSERT INTO support(install_id,text,ts) "
-                         "VALUES(?,?,?)",
-                         (install_id, text, int(time.time())))
-            conn.commit()
+            if client_id:
+                row = conn.execute(
+                    "SELECT id FROM support WHERE client_id=?",
+                    (client_id,)).fetchone()
+                if row:
+                    return self.reply(200, {"ok": True, "id": row["id"],
+                                            "duplicate": True})
+            returning = " RETURNING id" if conn.pg else ""
+            try:
+                cur = conn.execute(
+                    "INSERT INTO support(install_id,text,ts,is_read,"
+                    "thread_hash,client_id,version) VALUES(?,?,?,0,?,?,?)"
+                    + returning,
+                    ("", text, int(time.time()), thread_hash, client_id,
+                     version))
+                row_id = cur.fetchone()["id"] if conn.pg else cur.lastrowid
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                if client_id:
+                    row = conn.execute(
+                        "SELECT id FROM support WHERE client_id=?",
+                        (client_id,)).fetchone()
+                    if row:
+                        return self.reply(200, {"ok": True, "id": row["id"],
+                                                "duplicate": True})
+                raise
+            return self.reply(200, {"ok": True, "id": row_id})
         finally:
             conn.close()
+
+    def _support_row_for_secret(self, conn, support_id, thread_id):
+        if isinstance(support_id, bool) or not isinstance(support_id, int):
+            return None
+        if not isinstance(thread_id, str) or not INSTALL_ID_RE.fullmatch(
+                thread_id):
+            return None
+        row = conn.execute(
+            "SELECT id,text,ts,thread_hash FROM support WHERE id=?",
+            (support_id,)).fetchone()
+        if not row or not row["thread_hash"]:
+            return None
+        want = hashlib.sha256(thread_id.encode()).hexdigest()
+        if not hmac.compare_digest(want, row["thread_hash"]):
+            return None
+        return row
+
+    def _replies_for(self, conn, support_ids):
+        out = {}
+        if not support_ids:
+            return out
+        marks = ",".join("?" for _ in support_ids)
+        for r in conn.execute(
+                "SELECT id,support_id,sender,text,ts FROM support_replies "
+                f"WHERE support_id IN ({marks}) ORDER BY id ASC",
+                tuple(support_ids)):
+            out.setdefault(r["support_id"], []).append({
+                "id": r["id"], "from": r["sender"], "text": r["text"],
+                "ts": r["ts"]})
+        return out
+
+    def handle_support_replies(self, data):
+        threads = data.get("threads")
+        if not isinstance(threads, list) or len(threads) > 20:
+            return self.reply(400, {"ok": False, "error": "bad_threads"})
+        conn = db()
+        try:
+            convs = []
+            for t in threads:
+                if not isinstance(t, dict):
+                    continue
+                row = self._support_row_for_secret(
+                    conn, t.get("id"), t.get("threadId"))
+                if row is None:
+                    continue
+                convs.append({"id": row["id"], "text": row["text"],
+                              "ts": row["ts"]})
+            replies = self._replies_for(conn, [c["id"] for c in convs])
+            for c in convs:
+                c["replies"] = replies.get(c["id"], [])
+            return self.reply(200, {"ok": True, "conversations": convs})
+        finally:
+            conn.close()
+
+    def handle_support_followup(self, data):
+        text = self._support_text(data)
+        if text is None:
+            return self.reply(400, {"ok": False, "error": "bad_text"})
+        client_id = self._uuid_or_none(data.get("clientId"))
+        if client_id is False:
+            return self.reply(400, {"ok": False, "error": "bad_id"})
+        conn = db()
+        try:
+            row = self._support_row_for_secret(
+                conn, data.get("id"), data.get("threadId"))
+            if row is None:
+                return self.reply(404, {"ok": False, "error": "not_found"})
+            if client_id:
+                dup = conn.execute(
+                    "SELECT id FROM support_replies WHERE client_id=?",
+                    (client_id,)).fetchone()
+                if dup:
+                    return self.reply(200, {"ok": True, "duplicate": True})
+            try:
+                conn.execute(
+                    "INSERT INTO support_replies(support_id,sender,text,ts,"
+                    "client_id) VALUES(?,'student',?,?,?)",
+                    (row["id"], text, int(time.time()), client_id))
+                conn.execute(
+                    "UPDATE support SET is_read=0 WHERE id=?", (row["id"],))
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                if client_id and conn.execute(
+                        "SELECT id FROM support_replies WHERE client_id=?",
+                        (client_id,)).fetchone():
+                    return self.reply(200, {"ok": True, "duplicate": True})
+                raise
+            return self.reply(200, {"ok": True})
+        finally:
+            conn.close()
+
+    # ------------------------------------------------ دعم المسؤول
+    def admin_support_list(self, conn):
+        try:
+            query = parse_qs(urlsplit(self.path).query)
+            limit = min(50, max(1, int(query.get("limit", ["50"])[0])))
+            offset = max(0, int(query.get("offset", ["0"])[0]))
+        except Exception:
+            limit, offset = 50, 0
+        total = conn.execute(
+            "SELECT COUNT(*) n FROM support").fetchone()["n"]
+        unread = conn.execute(
+            "SELECT COUNT(*) n FROM support WHERE COALESCE(is_read,0)=0"
+        ).fetchone()["n"]
+        rows = conn.execute(
+            "SELECT id,text,ts,is_read,thread_hash,version FROM support "
+            "ORDER BY id DESC LIMIT ? OFFSET ?",
+            (limit, offset)).fetchall()
+        replies = self._replies_for(conn, [r["id"] for r in rows])
+        messages = [{
+            "id": r["id"], "text": r["text"], "ts": r["ts"],
+            "read": bool(r["is_read"]), "canReply": bool(r["thread_hash"]),
+            "version": r["version"] or "",
+            "replies": replies.get(r["id"], []),
+        } for r in rows]
+        has_more = offset + len(messages) < total
+        return self.reply(200, {
+            "ok": True, "support": messages, "messages": messages,
+            "unread": unread, "total": total, "hasMore": has_more,
+            "nextOffset": offset + len(messages) if has_more else -1})
+
+    def handle_admin_support_reply(self, conn, data):
+        text = self._support_text(data)
+        if text is None:
+            return self.reply(400, {"ok": False, "error": "bad_text"})
+        support_id = data.get("id")
+        if isinstance(support_id, bool) or not isinstance(support_id, int):
+            return self.reply(400, {"ok": False, "error": "bad_id"})
+        reply_id = self._uuid_or_none(data.get("replyId"))
+        if reply_id is False:
+            return self.reply(400, {"ok": False, "error": "bad_id"})
+        if reply_id:
+            dup = conn.execute(
+                "SELECT id FROM support_replies WHERE client_id=?",
+                (reply_id,)).fetchone()
+            if dup:
+                return self.reply(200, {"ok": True, "duplicate": True,
+                                        "pushed": False})
+        row = conn.execute(
+            "SELECT id,thread_hash FROM support WHERE id=?",
+            (support_id,)).fetchone()
+        if not row:
+            return self.reply(404, {"ok": False, "error": "not_found"})
+        if not row["thread_hash"]:
+            return self.reply(409, {"ok": False, "error": "no_channel"})
+        returning = " RETURNING id" if conn.pg else ""
+        try:
+            cur = conn.execute(
+                "INSERT INTO support_replies(support_id,sender,text,ts,"
+                "client_id) VALUES(?,'admin',?,?,?)" + returning,
+                (support_id, text, int(time.time()), reply_id))
+            new_id = cur.fetchone()["id"] if conn.pg else cur.lastrowid
+            conn.execute(
+                "UPDATE support SET is_read=1 WHERE id=?", (support_id,))
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            if reply_id and conn.execute(
+                    "SELECT id FROM support_replies WHERE client_id=?",
+                    (reply_id,)).fetchone():
+                return self.reply(200, {"ok": True, "duplicate": True,
+                                        "pushed": False})
+            raise
+        # تنبيه عام بلا نص الرد، لموضوع محادثة الطالب وحده.
+        topic = "upp-support-" + row["thread_hash"][:32]
+        pushed = fcm_send("رد على رسالة الدعم",
+                          "وصلك رد من المسؤول، افتح قسم الدعم",
+                          "sup-" + str(new_id), topic=topic, kind="support")
+        return self.reply(200, {"ok": True, "id": new_id, "pushed": pushed})
+
+    def handle_admin_support_read(self, conn, data):
+        support_id = data.get("id")
+        if isinstance(support_id, bool) or not isinstance(support_id, int):
+            return self.reply(400, {"ok": False, "error": "bad_id"})
+        conn.execute("UPDATE support SET is_read=? WHERE id=?",
+                     (1 if data.get("read") else 0, support_id))
+        conn.commit()
+        return self.reply(200, {"ok": True})
+
+    def _delete_support(self, conn, where, params):
+        ids = [r["id"] for r in conn.execute(
+            f"SELECT id FROM support WHERE {where}", params)]
+        if ids:
+            marks = ",".join("?" for _ in ids)
+            conn.execute(
+                f"DELETE FROM support_replies WHERE support_id IN ({marks})",
+                tuple(ids))
+            conn.execute(
+                f"DELETE FROM support WHERE id IN ({marks})", tuple(ids))
+        conn.commit()
+        return len(ids)
+
+    def handle_admin_support_delete(self, conn, data):
+        support_id = data.get("id")
+        if isinstance(support_id, bool) or not isinstance(support_id, int):
+            return self.reply(400, {"ok": False, "error": "bad_id"})
+        self._delete_support(conn, "id=?", (support_id,))
+        return self.reply(200, {"ok": True})
+
+    def handle_admin_support_bulk(self, conn, data):
+        action = data.get("action")
+        scope = data.get("scope")
+        if action == "read" and scope == "unread":
+            conn.execute(
+                "UPDATE support SET is_read=1 WHERE COALESCE(is_read,0)=0")
+            conn.commit()
+            return self.reply(200, {"ok": True})
+        if action == "delete" and scope == "read":
+            self._delete_support(conn, "COALESCE(is_read,0)=1", ())
+            return self.reply(200, {"ok": True})
+        if action == "delete" and scope == "all":
+            self._delete_support(conn, "1=1", ())
+            return self.reply(200, {"ok": True})
+        return self.reply(400, {"ok": False, "error": "bad_action"})
+
+    def handle_admin_history_delete(self, conn, data):
+        kind = data.get("kind")
+        row_id = data.get("id")
+        if kind not in ("notifications", "announcements") or isinstance(
+                row_id, bool) or not isinstance(row_id, int):
+            return self.reply(400, {"ok": False, "error": "bad_id"})
+        conn.execute(f"DELETE FROM {kind} WHERE id=?", (row_id,))
+        conn.commit()
         return self.reply(200, {"ok": True})
 
     def handle_gs_sign(self, data):
@@ -803,6 +1210,22 @@ class Handler(BaseHTTPRequestHandler):
                 isinstance(client_id, str)
                 and INSTALL_ID_RE.fullmatch(client_id)):
             return self.reply(400, {"ok": False, "error": "bad_client_id"})
+        wilaya = data.get("wilaya", "")
+        if wilaya is None:
+            wilaya = ""
+        if not isinstance(wilaya, str) or (
+                wilaya and not WILAYA_RE.fullmatch(wilaya.strip())):
+            return self.reply(400, {"ok": False, "error": "bad_wilaya"})
+        wilaya = wilaya.strip()
+        enabled = 0 if data.get("enabled") is False else 1
+        schedule_at = data.get("scheduleAt")
+        if schedule_at is not None:
+            if isinstance(schedule_at, bool) or not isinstance(
+                    schedule_at, int) or schedule_at < 0 or \
+                    schedule_at > int(time.time()) + 366 * 86400:
+                return self.reply(400, {"ok": False, "error": "bad_schedule"})
+            if schedule_at <= int(time.time()):
+                schedule_at = None
         table = ("announcements" if path.endswith("announcements")
                  else "notifications")
         prefix = "ann-" if table == "announcements" else "srv-"
@@ -822,14 +1245,17 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if table == "announcements":
                 cur = conn.execute(
-                    "INSERT INTO announcements(title,body,ts,client_id) "
-                    "VALUES(?,?,?,?)" + returning,
-                    (title, body, int(time.time()), client_id))
+                    "INSERT INTO announcements(title,body,ts,client_id,"
+                    "wilaya,enabled,scheduled_at) VALUES(?,?,?,?,?,?,?)"
+                    + returning,
+                    (title, body, int(time.time()), client_id, wilaya,
+                     enabled, schedule_at))
             else:
                 cur = conn.execute(
-                    "INSERT INTO notifications(title,body,pushed,ts,client_id) "
-                    "VALUES(?,?,0,?,?)" + returning,
-                    (title, body, int(time.time()), client_id))
+                    "INSERT INTO notifications(title,body,pushed,ts,"
+                    "client_id,scheduled_at) VALUES(?,?,0,?,?,?)"
+                    + returning,
+                    (title, body, int(time.time()), client_id, schedule_at))
             row_id = cur.fetchone()["id"] if conn.pg else cur.lastrowid
             conn.commit()
         except Exception:
@@ -845,6 +1271,11 @@ class Handler(BaseHTTPRequestHandler):
                                             "fcm": bool(FCM_PROJECT_ID)})
             raise
         notif_key = prefix + str(row_id)
+        if schedule_at:
+            schedule_push(table, row_id, title, body, schedule_at)
+            return self.reply(200, {"ok": True, "pushed": False,
+                                    "scheduled": True, "id": notif_key,
+                                    "fcm": bool(FCM_PROJECT_ID)})
         pushed = fcm_send(title, body, notif_key)
         if pushed and table == "notifications":
             conn.execute("UPDATE notifications SET pushed=1 WHERE id=?",
@@ -875,6 +1306,7 @@ class Server(ThreadingHTTPServer):
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8080"))
     db().close()
+    reschedule_pending()
     print(f"upp-admin server on :{port} (db "
           f"{'neon' if DATABASE_URL else 'sqlite-local'}, admin password "
           f"{'set' if ADMIN_PASSWORD else 'MISSING'}, claim "
