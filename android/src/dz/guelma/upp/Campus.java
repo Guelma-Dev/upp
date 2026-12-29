@@ -121,11 +121,10 @@ public final class Campus {
         if (e instanceof java.net.UnknownHostException)
             return "تعذر إيجاد خادم PMS (DNS)، تحقق من الاتصال";
         if (e instanceof javax.net.ssl.SSLException)
-            return "مشكلة شهادة/تشفير مع خادم PMS: " + e.getClass().getSimpleName();
+            return "تعذر الاتصال الآمن بخادم PMS، حاول لاحقا";
         if (e instanceof java.net.ConnectException)
             return "رفض خادم PMS الاتصال، حاول لاحقا";
-        String name = e == null ? "?" : e.getClass().getSimpleName();
-        return "تعذر الوصول إلى خادم PMS (" + name + ")، حاول لاحقا";
+return "تعذر الوصول إلى خادم PMS، حاول لاحقا";
     }
 
     /**

@@ -298,12 +298,17 @@ public class MainActivity extends Activity {
 
     private void showSub(String title, View body, boolean push) {
         if (push && currentView != null) backStack.push(currentView);
+        // دخول PMS موجة كاملة العرض كيما اللوكال: بلا حشو جانبي يقصها
+        boolean fullBleed = "pmsLogin".equals(body.getTag());
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(Ui.dp(this, 18), statusInset + Ui.dp(this, 16), Ui.dp(this, 18), Ui.dp(this, 8));
+        col.setPadding(fullBleed ? 0 : Ui.dp(this, 18),
+                statusInset + Ui.dp(this, 16),
+                fullBleed ? 0 : Ui.dp(this, 18), Ui.dp(this, 8));
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
+        if (fullBleed) head.setPadding(Ui.dp(this, 18), 0, Ui.dp(this, 18), 0);
         head.addView(Ui.text(this, title, 24, Ui.black(this), Ui.INK),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         FrameLayout back = circleBtn(Icons.BACK);
@@ -313,7 +318,8 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         LinearLayout inner = new LinearLayout(this);
         inner.setOrientation(LinearLayout.VERTICAL);
-        inner.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 16));
+        inner.setPadding(0, fullBleed ? Ui.dp(this, 10) : Ui.dp(this, 6),
+                0, Ui.dp(this, 16));
         inner.addView(body);
         scroll.addView(inner);
         col.addView(scroll, new LinearLayout.LayoutParams(
@@ -4619,6 +4625,7 @@ public class MainActivity extends Activity {
         JSONObject profData = prof.optJSONObject("data");
         if (profData != null) prof = profData;
         if (!Campus.pmsLinked(this)) {
+            col.setTag("pmsLogin");
             col.addView(pmsLoginBody());
             return col;
         }
@@ -4786,14 +4793,8 @@ public class MainActivity extends Activity {
     private View pmsLoginBody() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        // تخرج من حشو الشاشة الفرعية لتمتد الموجة على العرض كاملا
-        LinearLayout.LayoutParams rootP = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        rootP.setMarginStart(-Ui.dp(this, 18));
-        rootP.setMarginEnd(-Ui.dp(this, 18));
-        rootP.topMargin = -Ui.dp(this, 6);
-        root.setLayoutParams(rootP);
+        // الموجة كاملة العرض: الشاشة الفرعية بلا حشو جانبي لهذه الشاشة
+        // (وسم pmsLogin في showSub)، فلا هوامش سالبة تقصها مربعة.
 
         FrameLayout waveBox = new FrameLayout(this);
         WaveView wave = new WaveView(this);
@@ -4813,9 +4814,15 @@ public class MainActivity extends Activity {
         titles.setOrientation(LinearLayout.VERTICAL);
         TextView pmsTitle = Ui.text(this, "PMS", 30, Ui.black(this), Color.WHITE);
         pmsTitle.setTextDirection(View.TEXT_DIRECTION_LTR);
-        titles.addView(pmsTitle);
+        pmsTitle.setGravity(Gravity.RIGHT);
+        pmsTitle.setTextAlignment(View.TEXT_ALIGNMENT_TEXT_END);
+        titles.setGravity(Gravity.START);
+        titles.addView(pmsTitle, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
         TextView welcome = Ui.text(this, "أهلاً بعودتك", 13.5f, Ui.med(this),
                 Color.rgb(199, 194, 180));
+        welcome.setGravity(Gravity.RIGHT);
         LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);

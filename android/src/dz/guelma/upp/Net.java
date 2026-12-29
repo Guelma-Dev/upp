@@ -223,7 +223,25 @@ public final class Net {
      */
     private static javax.net.ssl.SSLSocketFactory pmsTlsFactory;
 
-    /** الشهادة تحمل اسم الهوست حرفيا في SAN (dNSName) أو CN؟ */
+    /**
+     * اسم في الشهادة يطابق الهوست بمطابقة TLS القياسية: حرفيا أو
+     * نطاق شامل بمستوى واحد (*.univ-guelma.dz يطابق vp.univ-guelma.dz).
+     * شهادة الجامعة بنطاق شامل، والفحص الحرفي وحده كان يرفضها فيفشل
+     * الربط بـSSLHandshakeException رغم أن محقق اسم الهوست يقبلها.
+     */
+    private static boolean hostMatches(String pattern, String host) {
+        if (pattern == null || host == null) return false;
+        String pat = pattern.trim().toLowerCase(java.util.Locale.ROOT);
+        String h = host.trim().toLowerCase(java.util.Locale.ROOT);
+        if (pat.equals(h)) return true;
+        if (!pat.startsWith("*.")) return false;
+        String suffix = pat.substring(1); // .univ-guelma.dz
+        if (!h.endsWith(suffix)) return false;
+        String label = h.substring(0, h.length() - suffix.length());
+        return !label.isEmpty() && label.indexOf('.') < 0;
+    }
+
+    /** الشهادة تحمل اسم الهوست في SAN (dNSName) أو CN؟ */
     private static boolean certNamesHost(
             java.security.cert.X509Certificate cert, String host) {
         try {
@@ -233,7 +251,7 @@ public final class Net {
                 for (java.util.List<?> san : sans) {
                     if (san != null && san.size() >= 2
                             && Integer.valueOf(2).equals(san.get(0))
-                            && host.equalsIgnoreCase(String.valueOf(san.get(1))))
+                            && hostMatches(String.valueOf(san.get(1)), host))
                         return true;
                 }
             }
@@ -245,7 +263,7 @@ public final class Net {
             if (m.find()) {
                 String cn = m.group(1).trim()
                         .replace("\\,", ",").replace("\\\\", "\\");
-                if (host.equalsIgnoreCase(cn)) return true;
+                if (hostMatches(cn, host)) return true;
             }
         } catch (Exception ignored) { }
         return false;
@@ -273,7 +291,8 @@ public final class Net {
                         catch (java.security.cert.CertificateException e) {
                             // سلسلة ناقصة من سيرفر الجامعة: نقبل لهذا
                             // الهوست فقط وبشرطين معا: شهادة صالحة التاريخ
-                            // وتحمل اسم vp.univ-guelma.dz في SAN أو CN.
+                            // وتحمل اسم vp.univ-guelma.dz أو نطاقه الشامل
+                            // *.univ-guelma.dz في SAN أو CN.
                             // غير ذلك يرفض، واسم الهوست يتحقق منه أيضا
                             // الـHostnameVerifier الافتراضي.
                             if (c == null || c.length == 0) throw e;
