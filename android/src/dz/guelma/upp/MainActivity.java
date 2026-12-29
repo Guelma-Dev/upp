@@ -3491,30 +3491,31 @@ public class MainActivity extends Activity {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(Ui.card(Color.WHITE, Ui.BORDER, 24, this));
         card.setElevation(Ui.dp(this, 1.5f));
-        card.setPadding(Ui.dp(this, 18), Ui.dp(this, 20), Ui.dp(this, 18), Ui.dp(this, 16));
+        card.setPadding(Ui.dp(this, 16), Ui.dp(this, 15), Ui.dp(this, 16), Ui.dp(this, 13));
 
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
         FrameLayout badge = new FrameLayout(this);
-        badge.setBackground(Ui.card(Ui.INK, 0, 14, this));
+        badge.setBackground(Ui.card(Ui.INK, 0, 12, this));
         Icons grad = new Icons(this, Icons.GRAD, Color.WHITE, 1.8f);
-        FrameLayout.LayoutParams gp = new FrameLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24));
+        FrameLayout.LayoutParams gp = new FrameLayout.LayoutParams(Ui.dp(this, 21), Ui.dp(this, 21));
         gp.gravity = Gravity.CENTER;
         badge.addView(grad, gp);
-        LinearLayout.LayoutParams bpp = new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44));
-        bpp.setMarginEnd(Ui.dp(this, 13));
+        LinearLayout.LayoutParams bpp = new LinearLayout.LayoutParams(Ui.dp(this, 38), Ui.dp(this, 38));
+        bpp.setMarginEnd(Ui.dp(this, 11));
         head.addView(badge, bpp);
         LinearLayout tx = new LinearLayout(this);
         tx.setOrientation(LinearLayout.VERTICAL);
         TextView title = Ui.text(this, "خصك بحث جامعي / مذكرة تخرج\nفيش تيدي؟",
-                18.5f, Ui.bold(this), Ui.INK);
-        title.setLineSpacing(0, 1.35f);
+                16.5f, Ui.bold(this), Ui.INK);
+        title.setLineSpacing(0, 1.25f);
         tx.addView(title);
-        TextView call = Ui.text(this, "تواصل معايا", 15, Ui.bold(this),
+        TextView call = Ui.text(this, "تواصل معايا", 13.5f, Ui.bold(this),
                 Color.rgb(111, 106, 94));
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        cp.topMargin = Ui.dp(this, 3);
+        cp.topMargin = Ui.dp(this, 2);
         tx.addView(call, cp);
         head.addView(tx, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -3523,25 +3524,35 @@ public class MainActivity extends Activity {
         LinearLayout tg = new LinearLayout(this);
         tg.setOrientation(LinearLayout.HORIZONTAL);
         tg.setGravity(Gravity.CENTER_VERTICAL);
-        tg.setBackground(Ui.card(Color.rgb(234, 245, 252), 0, 16, this));
-        tg.setPadding(Ui.dp(this, 14), Ui.dp(this, 11), Ui.dp(this, 14), Ui.dp(this, 11));
+        tg.setBackground(Ui.card(Color.rgb(234, 245, 252), 0, 15, this));
+        tg.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        tp.topMargin = Ui.dp(this, 16);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 42), Ui.dp(this, 42));
-        lp.setMarginEnd(Ui.dp(this, 12));
-        tg.addView(telegramLogo(), lp);
-        LinearLayout ttx = new LinearLayout(this);
-        ttx.setOrientation(LinearLayout.VERTICAL);
-        ttx.addView(Ui.text(this, "تلغرام", 12.5f, Ui.med(this), Color.rgb(91, 122, 143)));
-        TextView user = Ui.text(this, "@vmw23", 17.5f, Ui.bold(this), Ui.INK);
+        tp.topMargin = Ui.dp(this, 12);
+
+        // مجموعة واحدة منظمة: اسم تلغرام فوق اللوغو، واليوزر في وسط الصف.
+        LinearLayout tgBrand = new LinearLayout(this);
+        tgBrand.setOrientation(LinearLayout.VERTICAL);
+        tgBrand.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView tgName = Ui.text(this, "تلغرام", 11.5f, Ui.med(this),
+                Color.rgb(91, 122, 143));
+        tgName.setGravity(Gravity.CENTER);
+        tgBrand.addView(tgName, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 32));
+        lp.topMargin = Ui.dp(this, 2);
+        tgBrand.addView(telegramLogo(), lp);
+        tg.addView(tgBrand, new LinearLayout.LayoutParams(Ui.dp(this, 54),
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView user = Ui.text(this, "@vmw23", 16.5f, Ui.bold(this), Ui.INK);
         user.setTextDirection(View.TEXT_DIRECTION_LTR);
-        user.setGravity(Gravity.START);
-        ttx.addView(user);
-        tg.addView(ttx, new LinearLayout.LayoutParams(0,
+        user.setGravity(Gravity.CENTER);
+        tg.addView(user, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Icons chev = new Icons(this, Icons.CHEV, Color.rgb(34, 158, 217), 2.4f);
-        tg.addView(chev, new LinearLayout.LayoutParams(Ui.dp(this, 18), Ui.dp(this, 18)));
+
+        // مساحة مقابلة لمجموعة تلغرام حتى يبقى اليوزر في الوسط بالضبط.
+        tg.addView(new View(this), new LinearLayout.LayoutParams(Ui.dp(this, 54), 1));
         tg.setOnClickListener(v -> {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW,

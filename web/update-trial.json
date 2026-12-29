@@ -1,9 +1,9 @@
 {
-  "versionCode": 47,
-  "versionName": "0.9.26",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.26-11cf123c.apk",
+  "versionCode": 48,
+  "versionName": "0.9.27",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.27-564e5cb9.apk",
   "size": 2519921,
-  "sha256": "11cf123cbf354e61f986ce8db8b8b8c4f2bf120b875cd5a569785335a4c1c69b",
+  "sha256": "564e5cb9a8e357bb23ad3d1cca8c73b7c828233135e0d02ce709ed08c504bd41",
   "mandatory": false,
-  "notes": "بطاقة البحوث الجامعية في حسابي"
+  "notes": "تنظيم بطاقة تلغرام وتصغير بطاقة البحوث"
 }
