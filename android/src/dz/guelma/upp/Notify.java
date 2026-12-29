@@ -7,6 +7,8 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
+import android.widget.RemoteViews;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -22,6 +24,8 @@ final class Notify {
     private static final String CHANNEL = "upp_notifs";
 
     static final String CH_ANN = "announcements";
+
+    static final String ACTION_DISMISS = "dz.guelma.upp.NOTIF_DISMISS";
 
     static void ensureChannel(Context c) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
@@ -66,23 +70,51 @@ final class Notify {
                 .getBoolean("notifications", true);
         if (!on) return;
         ensureChannel(c);
-        Intent open = new Intent(c, MainActivity.class);
-        PendingIntent pi = PendingIntent.getActivity(c, 8, open,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification n = new Notification.Builder(c, CH_ANN)
-                .setSmallIcon(R.drawable.ic_notif)
-                .setContentTitle(title.isEmpty() ? "بوابة الطالب" : title)
-                .setContentText(body)
-                .setStyle(new Notification.BigTextStyle().bigText(body))
-                .setContentIntent(pi)
-                .setAutoCancel(true)
-                .build();
-        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        String shownTitle = title.isEmpty() ? "بوابة الطالب" : title;
         // معرف ثابت من مفتاح الإشعار: أي عرض مكرر يستبدل نفسه
         // بدل ما يتراكم إشعارا ثانيا في الدرج.
         int id = key == null || key.isEmpty()
                 ? (int) (System.currentTimeMillis() & 0xffff)
                 : 100000 + (key.hashCode() & 0x3fffff);
+        Intent open = new Intent(c, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pi = PendingIntent.getActivity(c, id, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Intent dismiss = new Intent(c, NotifyReceiver.class)
+                .setAction(ACTION_DISMISS)
+                .setData(Uri.parse("upp://notif/dismiss/" + id))
+                .putExtra("notif_id", id);
+        PendingIntent dismissPi = PendingIntent.getBroadcast(c, id, dismiss,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        // الشكل 4 «البطاقة الكبيرة» باعتماد محمد: غير الموسع عنوان ونص
+        // مقصوص، والموسع النص ولوحة سوداء/بنية بشعار التطبيق،
+        // مع زري قراءة الإعلان وإغلاق. هذا أقصى ما يسمح به أندرويد.
+        RemoteViews small = new RemoteViews(c.getPackageName(),
+                R.layout.notif_admin);
+        small.setTextViewText(R.id.notif_admin_title, shownTitle);
+        small.setTextViewText(R.id.notif_admin_body, body);
+        RemoteViews big = new RemoteViews(c.getPackageName(),
+                R.layout.notif_admin_big);
+        big.setTextViewText(R.id.notif_admin_title, shownTitle);
+        big.setTextViewText(R.id.notif_admin_body, body);
+        String readLabel = key != null && key.startsWith("sup-")
+                ? "فتح الرد" : "قراءة الإعلان";
+        Notification n = new Notification.Builder(c, CH_ANN)
+                .setSmallIcon(R.drawable.ic_notif)
+                .setContentTitle(shownTitle)
+                .setContentText(body)
+                .setStyle(new Notification.DecoratedCustomViewStyle())
+                .setCustomContentView(small)
+                .setCustomBigContentView(big)
+                .setContentIntent(pi)
+                .addAction(new Notification.Action.Builder(
+                        R.drawable.ic_notif, readLabel, pi).build())
+                .addAction(new Notification.Action.Builder(
+                        R.drawable.ic_notif, "إغلاق", dismissPi).build())
+                .setAutoCancel(true)
+                .build();
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm != null) nm.notify(id, n);
     }
 
