@@ -597,7 +597,14 @@ return "تعذر الوصول إلى خادم PMS، حاول لاحقا";
      * أول طلب 35.6ث، والمستيقظ 1.6–3ث). نبضة صحة في الخلفية عند فتح
      * المكتبة تجعل الخادم مستيقظا قبل ما يكتب المستخدم أو يضغط مقياسا.
      */
+    private static volatile long lastScribdWake = 0;
+
     public static void scribdWake() {
+        // خنق: نبضة واحدة كل 5 دقائق كحد أقصى مهما تكرر النداء
+        // (سبلاش/مكتبة/نبض التطبيق المفتوح)، فلا إغراق للخادم.
+        long now = System.currentTimeMillis();
+        if (now - lastScribdWake < 5 * 60 * 1000L) return;
+        lastScribdWake = now;
         new Thread(() -> {
             try {
                 Net.request("GET", SCRIBD_HOST + "/api/health",

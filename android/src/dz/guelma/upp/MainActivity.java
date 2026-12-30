@@ -10,6 +10,8 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -68,6 +70,15 @@ public class MainActivity extends Activity {
     private boolean suppressAnim = false;
     private WebView scribdWeb;
     private boolean adminBootstrap = false;
+    // نبض إبقاء خادم بحث سكريبد مستيقظا ما دام التطبيق في الواجهة:
+    // كل 10 دقائق (ينام بعد 15)، ويوقف عند الخروج من الواجهة.
+    private final Handler scribdPulse = new Handler(Looper.getMainLooper());
+    private final Runnable scribdPulseRun = new Runnable() {
+        @Override public void run() {
+            Campus.scribdWake();
+            scribdPulse.postDelayed(this, 10 * 60 * 1000L);
+        }
+    };
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -416,10 +427,17 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        scribdPulse.removeCallbacks(scribdPulseRun);
+        scribdPulseRun.run();
         if (wasStopped) {
             wasStopped = false;
             maybeLock();
         }
+    }
+
+    @Override protected void onPause() {
+        scribdPulse.removeCallbacks(scribdPulseRun);
+        super.onPause();
     }
 
     // ================= قفل التطبيق =================

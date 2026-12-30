@@ -27,6 +27,9 @@ public class SplashActivity extends Activity {
         Session.migrateLegacy(this);
         Stats.reportInstallAsync(this);
         boolean loggedIn = Session.hasAccount(this);
+        // إيقاظ خادم بحث سكريبد من أول فتح: يستيقظ في الخلفية
+        // أثناء تصفح الرئيسية، فالبحث في المكتبة يلقاه جاهزا.
+        if (loggedIn) Campus.scribdWake();
 
         // غير مسجل: موجة سوداء فوق، شريط حالة أسود بأيقونات فاتحة.
         // مسجل: خلفية فاتحة، أيقونات داكنة. السفلي فاتح دائما بلا فراغ أسود.
