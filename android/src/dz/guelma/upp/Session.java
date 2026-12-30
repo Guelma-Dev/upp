@@ -96,6 +96,7 @@ public final class Session {
     }
 
     public static void logout(Context c) {
+        MealAuto.onLogout(c);
         Admin.lock(c);
         Photo.clear(c);
         Store.clear(c);

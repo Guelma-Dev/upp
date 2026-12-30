@@ -167,6 +167,11 @@ public class MainActivity extends Activity {
         refreshAll();
         Notify.ensureChannel(this);
         ClassReminder.scheduleAll(this);
+        // وجبات الجامعة داخل بوابة الطالب: تسليح الحجز التلقائي،
+        // وتعويض جولة فائتة قريبة عند الفتح إن وجدت.
+        MealAuto.schedule(this);
+        if (MealAuto.missedSlot(this))
+            new Thread(() -> MealAuto.run(this, false)).start();
         if (android.os.Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
                         != android.content.pm.PackageManager.PERMISSION_GRANTED)
@@ -3918,6 +3923,7 @@ public class MainActivity extends Activity {
     private final java.util.Set<String> mealSel = new java.util.LinkedHashSet<>();
     private String mealCancelId = "";
     private boolean mealBusy = false;
+    private boolean[][] mealDraft = null;
     private boolean mealAutoLoading = false;
     private long mealAutoAt = 0;
 
@@ -3974,6 +3980,8 @@ public class MainActivity extends Activity {
             col.addView(info);
         }
 
+        if (!MealAuto.confirmed(this)) col.addView(mealFirstCard());
+
         JSONArray depots = Meals.depots(this);
         JSONObject depot = mealPickDepot(depots);
         if (depot != null) {
@@ -4020,6 +4028,8 @@ public class MainActivity extends Activity {
                 col.addView(mealReserveBtn(depot));
             }
         }
+
+        mealAutoSection(col, depot);
 
         section(col, "حجوزاتي", "");
         JSONArray reservations = Meals.reservations(this);
@@ -4267,6 +4277,8 @@ public class MainActivity extends Activity {
 
     private LinearLayout mealReservationRow(JSONObject o) {
         final String id = Store.pick(o, "id");
+        final String resDate = o.optString("date_reserve");
+        final int resMeal = Meals.reservationMealId(o);
         int meal = Meals.reservationMealId(o);
         String title = meal > 0 ? Meals.mealName(meal)
                 : Store.pick(o, "mealtype_fr").isEmpty() ? "وجبة"
@@ -4317,6 +4329,8 @@ public class MainActivity extends Activity {
                     final LinearLayout mine = mealCol;
                     new Thread(() -> {
                         Meals.Outcome out = Meals.cancel(this, id);
+                        if (out.confirmed > 0)
+                            MealAuto.noteManualCancel(this, resDate, resMeal);
                         runOnUiThread(() -> {
                             mealBusy = false;
                             String msg = out.confirmed > 0 ? "تم إلغاء الحجز"
@@ -4354,6 +4368,254 @@ public class MainActivity extends Activity {
         b.setOnClickListener(click);
         Ui.press(b);
         return b;
+    }
+
+    /** أول مرة: بيانات واضحة قبل أي حجز، وتسجيل واحد بلا حساب ثانٍ. */
+    private LinearLayout mealFirstCard() {
+        LinearLayout card = whiteCard();
+        card.setPadding(Ui.dp(this, 16), Ui.dp(this, 14),
+                Ui.dp(this, 16), Ui.dp(this, 14));
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        cp.topMargin = Ui.dp(this, 14);
+        card.setLayoutParams(cp);
+        card.addView(Ui.text(this, "وجبات الجامعة داخل بوابة الطالب",
+                16, Ui.black(this), Ui.INK));
+        TextView body = Ui.text(this,
+                "نفس حساب بروغرس، لا تسجيل ثانٍ. اختر المطعم والوجبات "
+                        + "والأيام تحت ثم احفظ، ولا حجز قبل الحفظ. "
+                        + "أقرب حجز غدًا، واليوم والسابق مرفوضان من الوزارة.",
+                13, Ui.med(this), Ui.MUTED);
+        body.setLineSpacing(0, 1.35f);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        bp.topMargin = Ui.dp(this, 6);
+        card.addView(body, bp);
+        String wilaya = Meals.wilaya(this);
+        if (!wilaya.isEmpty()) addRow(card, Icons.PIN, "الولاية", wilaya, "", false);
+        addRow(card, Icons.CALENDAR, "أقرب حجز",
+                mealPrettyDate(Meals.datePlus(1)), "", true);
+        return card;
+    }
+
+    private boolean[][] mealDraft() {
+        if (mealDraft == null) {
+            mealDraft = new boolean[8][4];
+            for (int dow = 1; dow <= 7; dow++)
+                for (int m = 1; m <= 3; m++)
+                    mealDraft[dow][m] = MealAuto.wanted(this, dow, m);
+        }
+        return mealDraft;
+    }
+
+    private String mealWhen(long at) {
+        if (at <= 0) return "";
+        java.util.Date d = new java.util.Date(at);
+        String day = new SimpleDateFormat("EEEE", new Locale("ar")).format(d);
+        String time = new SimpleDateFormat("HH:mm", Locale.US).format(d);
+        return day + " " + time;
+    }
+
+    /** قسم الحجز التلقائي: حالة، شبكة أيام×وجبات، حفظ، مفاتيح، تحديث الآن. */
+    private void mealAutoSection(LinearLayout col, JSONObject depot) {
+        section(col, "الحجز التلقائي", "");
+        LinearLayout card = whiteCard();
+        card.setPadding(Ui.dp(this, 16), Ui.dp(this, 12),
+                Ui.dp(this, 16), Ui.dp(this, 14));
+        boolean confirmed = MealAuto.confirmed(this);
+        boolean enabled = MealAuto.enabled(this);
+        boolean paused = MealAuto.paused(this);
+        String status = !confirmed ? "بانتظار أول حفظ"
+                : paused ? "موقوف — إيقاف الكل"
+                : enabled ? "مفعّل" : "متوقف";
+        String next = confirmed && enabled && !paused
+                ? mealWhen(MealAuto.nextRunAt(this)) : "";
+        String last = confirmed ? MealAuto.lastResult(this) : "";
+        boolean depotChanged = confirmed && depot != null
+                && !Store.pick(depot, "id").equals(MealAuto.depotId(this));
+        addRow(card, Icons.FOOD, "الحالة", status, "",
+                next.isEmpty() && last.isEmpty() && !depotChanged);
+        if (!next.isEmpty())
+            addRow(card, Icons.CLOCK, "الجولة القادمة", next, "",
+                    last.isEmpty() && !depotChanged);
+        if (!last.isEmpty())
+            addRow(card, Icons.INFO, "آخر جولة", last, "", !depotChanged);
+        if (depotChanged)
+            addRow(card, Icons.INFO, "المطعم",
+                    "تغيير المطعم يحتاج حفظا تحت", "", true);
+        col.addView(card);
+
+        if (depot == null) return;
+        // شبكة الأيام × الوجبات كيما اختيار وجبات الجامعة (السبت..الجمعة)
+        LinearLayout grid = whiteCard();
+        grid.setPadding(Ui.dp(this, 16), Ui.dp(this, 10),
+                Ui.dp(this, 16), Ui.dp(this, 10));
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        gp.topMargin = Ui.dp(this, 10);
+        grid.setLayoutParams(gp);
+        String[] shortNames = {"فطور", "غداء", "عشاء"};
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(Ui.text(this, "اليوم", 12.5f, Ui.bold(this), Ui.MUTED),
+                new LinearLayout.LayoutParams(0,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f));
+        for (int m = 1; m <= 3; m++) {
+            TextView h = Ui.text(this, shortNames[m - 1], 12.5f,
+                    Ui.bold(this), Ui.MUTED);
+            h.setGravity(Gravity.CENTER);
+            head.addView(h, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        grid.addView(head);
+        int[] order = {7, 1, 2, 3, 4, 5, 6};
+        String[] names = {"السبت", "الأحد", "الاثنين", "الثلاثاء",
+                "الأربعاء", "الخميس", "الجمعة"};
+        boolean[][] draft = mealDraft();
+        for (int i = 0; i < 7; i++) {
+            final int dow = order[i];
+            divider(grid);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
+            row.addView(Ui.text(this, names[i], 14, Ui.bold(this), Ui.INK),
+                    new LinearLayout.LayoutParams(0,
+                            LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f));
+            for (int m = 1; m <= 3; m++) {
+                final int meal = m;
+                boolean served = Meals.serves(depot, meal);
+                boolean on = served && draft[dow][meal];
+                TextView cell = Ui.text(this, !served ? "—" : on ? "✓" : "·",
+                        15, Ui.bold(this), on ? Ui.ON_INK : Ui.MUTED);
+                cell.setGravity(Gravity.CENTER);
+                cell.setBackground(Ui.card(on ? Ui.INK : Ui.BEIGE, 0, 999, this));
+                cell.setPadding(0, Ui.dp(this, 5), 0, Ui.dp(this, 5));
+                cell.setContentDescription(names[i] + " " + shortNames[m - 1]);
+                LinearLayout.LayoutParams cellP = new LinearLayout.LayoutParams(0,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                cellP.setMarginStart(Ui.dp(this, 6));
+                cellP.setMarginEnd(Ui.dp(this, 6));
+                if (served) {
+                    cell.setOnClickListener(v -> {
+                        if (mealBusy) return;
+                        draft[dow][meal] = !draft[dow][meal];
+                        mealRebuild();
+                    });
+                    Ui.press(cell);
+                }
+                row.addView(cell, cellP);
+            }
+            grid.addView(row);
+        }
+        col.addView(grid);
+        col.addView(mealAutoSaveBtn(depot, confirmed));
+
+        if (!confirmed) return;
+        LinearLayout toggles = whiteCard();
+        toggles.setPadding(Ui.dp(this, 16), Ui.dp(this, 4),
+                Ui.dp(this, 16), Ui.dp(this, 4));
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        tp.topMargin = Ui.dp(this, 10);
+        toggles.setLayoutParams(tp);
+        LinearLayout autoRow = addRow(toggles, Icons.FOOD, "الحجز التلقائي",
+                "جولات 07:30 و13:30 و19:30", enabled ? "مفعّل" : "متوقف", false);
+        autoRow.setOnClickListener(v -> {
+            if (mealBusy) return;
+            MealAuto.setEnabled(this, !MealAuto.enabled(this));
+            mealRebuild();
+        });
+        Ui.press(autoRow);
+        LinearLayout pauseRow = addRow(toggles, Icons.LOCK, "إيقاف الكل",
+                "يوقف الجولات ويبقي الاختيار", paused ? "موقوف" : "يعمل", true);
+        pauseRow.setOnClickListener(v -> {
+            if (mealBusy) return;
+            boolean now = !MealAuto.paused(this);
+            MealAuto.setPaused(this, now);
+            mealRebuild();
+            if (!now) mealAutoRunNow(false);
+        });
+        Ui.press(pauseRow);
+        col.addView(toggles);
+        if (enabled && !paused) col.addView(mealAutoNowBtn());
+    }
+
+    private TextView mealAutoSaveBtn(JSONObject depot, boolean confirmed) {
+        final String depotId = Store.pick(depot, "id");
+        TextView btn = Ui.text(this, mealBusy ? "جاري الحجز"
+                        : confirmed ? "حفظ الاختيار" : "حفظ وبدء الحجز التلقائي",
+                15, Ui.bold(this), Ui.ON_INK);
+        btn.setGravity(Gravity.CENTER);
+        btn.setBackground(Ui.card(Ui.INK, 0, 20, this));
+        btn.setPadding(Ui.dp(this, 16), Ui.dp(this, 14),
+                Ui.dp(this, 16), Ui.dp(this, 14));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        p.topMargin = Ui.dp(this, 12);
+        btn.setLayoutParams(p);
+        btn.setOnClickListener(v -> {
+            if (mealBusy) return;
+            boolean[][] draft = mealDraft();
+            // وجبات لا يقدمها المطعم تسقط من الحفظ
+            boolean[][] wanted = new boolean[8][4];
+            for (int dow = 1; dow <= 7; dow++)
+                for (int m = 1; m <= 3; m++)
+                    wanted[dow][m] = draft[dow][m] && Meals.serves(depot, m);
+            if (!MealAuto.save(this, depotId, wanted)) {
+                Toast.makeText(this, "تعذر الحفظ", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            mealDraft = wanted;
+            getSharedPreferences("upp_meals_ui", MODE_PRIVATE)
+                    .edit().putString("depot", depotId).apply();
+            Toast.makeText(this, "حفظ الاختيار", Toast.LENGTH_SHORT).show();
+            mealAutoRunNow(true);
+        });
+        Ui.press(btn);
+        return btn;
+    }
+
+    private TextView mealAutoNowBtn() {
+        TextView btn = Ui.text(this, mealBusy ? "جاري الحجز" : "تحديث الحجز الآن",
+                15, Ui.bold(this), Ui.INK);
+        btn.setGravity(Gravity.CENTER);
+        btn.setBackground(Ui.card(Ui.BEIGE, 0, 20, this));
+        btn.setPadding(Ui.dp(this, 16), Ui.dp(this, 14),
+                Ui.dp(this, 16), Ui.dp(this, 14));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        p.topMargin = Ui.dp(this, 12);
+        btn.setLayoutParams(p);
+        btn.setOnClickListener(v -> {
+            if (!mealBusy) mealAutoRunNow(true);
+        });
+        Ui.press(btn);
+        return btn;
+    }
+
+    /** جولة فورية بعد حفظ/تحديث/إلغاء إيقاف، والنتيجة تظهر في القسم. */
+    private void mealAutoRunNow(boolean manualUpdate) {
+        if (mealBusy) return;
+        mealBusy = true;
+        mealRebuild();
+        final LinearLayout mine = mealCol;
+        new Thread(() -> {
+            MealAuto.Result out = MealAuto.run(this, manualUpdate);
+            runOnUiThread(() -> {
+                mealBusy = false;
+                Toast.makeText(this, out.message, Toast.LENGTH_LONG).show();
+                if (!isFinishing() && mealCol == mine
+                        && mine.getParent() != null) mealFill(mine);
+            });
+        }).start();
     }
 
     private TextView mealRetryBtn() {
