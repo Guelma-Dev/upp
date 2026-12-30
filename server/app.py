@@ -579,7 +579,8 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path_only()
         ip = self.client_ip()
         if path == "/health":
-            return self.reply(200, {"ok": True, "supportReplies": True})
+            return self.reply(200, {"ok": True, "supportReplies": True,
+                                        "installsFix": True})
         if path in POST_PATHS:
             return self.reply_method_not_allowed("POST")
         if self.is_admin_path(path):
@@ -768,18 +769,18 @@ class Handler(BaseHTTPRequestHandler):
         if isinstance(version_code, bool) or not isinstance(
                 version_code, int) or not 0 <= version_code <= 1000000:
             return self.reply(400, {"ok": False, "error": "bad_version_code"})
+        # الولاية معلومة اختيارية: قيمة غير رقمية (اسم أو "24.0" من
+        # كاش قديم) تسقط وحدها ولا تسقط حدث التثبيت/الدخول كله،
+        # وإلا بقي هاتف كامل خارج العدد نهائيا بلا أي خطأ ظاهر.
         wilaya = data.get("wilaya", "")
-        if wilaya is None or wilaya == "":
-            wilaya = ""
-        elif isinstance(wilaya, int) and not isinstance(wilaya, bool):
-            if not 1 <= wilaya <= 99:
-                return self.reply(400, {"ok": False, "error": "bad_wilaya"})
+        if isinstance(wilaya, int) and not isinstance(wilaya, bool) \
+                and 1 <= wilaya <= 99:
             wilaya = str(wilaya)
-        elif isinstance(wilaya, str) and WILAYA_RE.fullmatch(wilaya) \
-                and 1 <= int(wilaya) <= 99:
-            wilaya = str(int(wilaya))
+        elif isinstance(wilaya, str) and WILAYA_RE.fullmatch(wilaya.strip()) \
+                and 1 <= int(wilaya.strip()) <= 99:
+            wilaya = str(int(wilaya.strip()))
         else:
-            return self.reply(400, {"ok": False, "error": "bad_wilaya"})
+            wilaya = ""
         conn = db()
         try:
             conn.execute(

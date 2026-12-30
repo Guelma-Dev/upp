@@ -5978,6 +5978,7 @@ public class MainActivity extends Activity {
     private JSONObject adminStats;
     private String adminStatsError;
     private boolean adminStatsLoading;
+    private long adminStatsAt;
 
 
     /** بطاقة منقطة كيما مسؤول وجبات الجامعة: خلفية مدورة ونقاط خفيفة. */
@@ -6290,8 +6291,12 @@ public class MainActivity extends Activity {
         bellP.setMarginStart(Ui.dp(this, 14));
         head.addView(bell, bellP);
         col.addView(head);
-        if (adminStats == null && adminStatsError == null
-                && !adminStatsLoading) loadAdminStats(col);
+        // الأرقام تجدد عند فتح القسم إن مرت دقيقة على آخر جلب،
+        // وإلا بقي عدد التثبيتات القديم معروضا ولو زاد في الخادم.
+        if (!adminStatsLoading && (adminStats == null
+                && adminStatsError == null
+                || System.currentTimeMillis() - adminStatsAt > 60000))
+            loadAdminStats(col);
 
         JSONObject st = adminStats == null ? null
                 : adminStats.optJSONObject("stats");
@@ -6735,6 +6740,7 @@ public class MainActivity extends Activity {
         refresh.setOnClickListener(v -> {
             adminStats = null;
             adminStatsError = null;
+            adminStatsAt = 0;
             dashFill(col);
         });
         card.addView(refresh);
@@ -6817,6 +6823,7 @@ public class MainActivity extends Activity {
         adminStatsLoading = true;
         Stats.fetchStats(this, (r, err) -> {
             adminStatsLoading = false;
+            adminStatsAt = System.currentTimeMillis();
             if (!adminAllowed()) return;
             if (err == null) adminStats = r;
             else adminStatsError = err;

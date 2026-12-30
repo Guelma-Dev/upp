@@ -25,6 +25,7 @@ public class SplashActivity extends Activity {
         getWindow().setBackgroundDrawable(
                 new android.graphics.drawable.ColorDrawable(Ui.BG));
         Session.migrateLegacy(this);
+        Stats.reportInstallAsync(this);
         boolean loggedIn = Session.hasAccount(this);
 
         // غير مسجل: موجة سوداء فوق، شريط حالة أسود بأيقونات فاتحة.

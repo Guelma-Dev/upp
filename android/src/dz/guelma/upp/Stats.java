@@ -51,24 +51,51 @@ final class Stats {
         return id;
     }
 
+    private static final java.util.concurrent.atomic.AtomicBoolean reporting =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    /**
+     * عند أول فتح للتطبيق ولو قبل تسجيل الدخول: حدث التثبيت مرة لكل
+     * نسخة. كان الإبلاغ في MainActivity برك، فمن ثبت وفتح وبقي في
+     * شاشة الدخول لا يحسب أبدا. نسخة الاختبار بحزمة مختلفة لا تبلغ.
+     */
+    static void reportInstallAsync(Context c) { report(c, false); }
+
     /** عند فتح التطبيق بجلسة صالحة: تثبيت مرة لكل نسخة، ودخول مرة في اليوم. */
-    static void reportAsync(Context c) {
+    static void reportAsync(Context c) { report(c, true); }
+
+    private static void report(Context c, boolean withLogin) {
         final Context app = c.getApplicationContext();
         if (serverUrl(app).isEmpty()) return;
+        if (!"dz.guelma.upp".equals(app.getPackageName())) return;
+        if (!reporting.compareAndSet(false, true)) return;
         new Thread(() -> {
-            SharedPreferences p = prefs(app);
-            int code = Updater.installedCode(app);
-            if (p.getInt("install_sent_code", 0) != code) {
-                if (send(app, "install")) p.edit()
-                        .putInt("install_sent_code", code).apply();
-            }
-            String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US)
-                    .format(new Date());
-            if (!today.equals(p.getString("login_sent_day", ""))) {
-                if (send(app, "login")) p.edit()
-                        .putString("login_sent_day", today).apply();
-            }
+            try {
+                SharedPreferences p = prefs(app);
+                int code = Updater.installedCode(app);
+                if (p.getInt("install_sent_code", 0) != code) {
+                    if (send(app, "install")) p.edit()
+                            .putInt("install_sent_code", code).apply();
+                }
+                if (!withLogin) return;
+                String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                        .format(new Date());
+                if (!today.equals(p.getString("login_sent_day", ""))) {
+                    if (send(app, "login")) p.edit()
+                            .putString("login_sent_day", today).apply();
+                }
+            } finally { reporting.set(false); }
         }).start();
+    }
+
+    /** الولاية اختيارية: لا ترسل إلا رقما صحيحا 1-99 مهما كانت صيغة الكاش. */
+    private static String normalizeWilaya(String w) {
+        if (w == null) return "";
+        try {
+            double d = Double.parseDouble(w.trim());
+            long n = Math.round(d);
+            return d == n && n >= 1 && n <= 99 ? String.valueOf(n) : "";
+        } catch (Exception e) { return ""; }
     }
 
     private static boolean send(Context c, String event) {
@@ -78,10 +105,29 @@ final class Stats {
             body.put("event", event);
             body.put("version", Updater.installedName(c));
             body.put("versionCode", Updater.installedCode(c));
-            String wilaya = Meals.wilaya(c);
+            String wilaya = normalizeWilaya(Meals.wilaya(c));
             if (!wilaya.isEmpty()) body.put("wilaya", wilaya);
-            JSONObject r = request(c, "POST", "/api/events", body, null);
-            return r != null && r.optBoolean("ok", false);
+            // خادم Render المجاني ينام واستيقاظه يفوت مهلة القراءة
+            // القديمة (20 ثانية)، فكان أول إبلاغ بعد النوم يضيع ولا
+            // يعاد إلا عند إعادة إنشاء الشاشة. مهلة أطول و3 محاولات
+            // بانتظار متدرج داخل نفس الجلسة.
+            for (int attempt = 0; attempt < 3; attempt++) {
+                if (attempt > 0) {
+                    try { Thread.sleep(attempt == 1 ? 6000 : 15000); }
+                    catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return false;
+                    }
+                }
+                JSONObject r = request(c, "POST", "/api/events", body, null,
+                        15000, 60000);
+                if (r != null && r.optBoolean("ok", false)) return true;
+                // رفض صريح من الخادم لا يصلحه التكرار
+                if (r != null && !r.optString("error", "").isEmpty()
+                        && !"rate_limited".equals(r.optString("error")))
+                    return false;
+            }
+            return false;
         } catch (Exception e) { return false; }
     }
 
@@ -388,14 +434,20 @@ final class Stats {
 
     private static JSONObject request(Context c, String method, String path,
                                       JSONObject body, String adminPassword) {
+        return request(c, method, path, body, adminPassword, 12000, 20000);
+    }
+
+    private static JSONObject request(Context c, String method, String path,
+                                      JSONObject body, String adminPassword,
+                                      int connectMs, int readMs) {
         String base = serverUrl(c);
         if (base.isEmpty()) return null;
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(base + path).openConnection();
             conn.setRequestMethod(method);
-            conn.setConnectTimeout(12000);
-            conn.setReadTimeout(20000);
+            conn.setConnectTimeout(connectMs);
+            conn.setReadTimeout(readMs);
             conn.setInstanceFollowRedirects(false);
             if (adminPassword != null && !adminPassword.isEmpty())
                 conn.setRequestProperty("X-Admin-Password", adminPassword);

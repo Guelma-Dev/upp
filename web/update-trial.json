@@ -1,9 +1,9 @@
 {
-  "versionCode": 58,
-  "versionName": "0.9.37",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.37-ef9b16d4.apk",
-  "size": 2635435,
-  "sha256": "ef9b16d4e66ae56e77412861434035e4a283479e98402ed5e220be131d7f7ec2",
+  "versionCode": 59,
+  "versionName": "0.9.38",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.38-2de69c85.apk",
+  "size": 2639531,
+  "sha256": "2de69c85ab3af8f49db8cc9d902d991f910f168ba5ca7c92dd68e279c2bdaa03",
   "mandatory": false,
-  "notes": "اختيار السنة في النقاط"
+  "notes": "إصلاح إحصاء التثبيتات"
 }
