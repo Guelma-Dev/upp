@@ -39,6 +39,32 @@ public final class Identity {
         return Net.diaFromToken(Session.token(c));
     }
 
+    /** سنة جامعية كما في بطاقة تسجيلها، مثلا 2026/2027. */
+    public static String yearLabel(JSONObject card) {
+        return Store.pick(card, "anneeAcademiqueCode", "anneeAcademique",
+                "codeAnneeAcademique", "anneeAcademiqueLibelle");
+    }
+
+    /**
+     * بطاقات التسجيل كلها مرتبة بالأحدث أولا: كل بطاقة سنة جامعية
+     * وid تاعها هو dia نقاطها. بلا id أو بلا سنة تسقط.
+     */
+    public static java.util.List<JSONObject> years(Context c) {
+        JSONArray cards = cardsCached(c);
+        java.util.List<JSONObject> out = new java.util.ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < cards.length(); i++) {
+            JSONObject card = cards.optJSONObject(i);
+            if (card == null) continue;
+            String id = Store.pick(card, "id");
+            if (id.isEmpty() || yearLabel(card).isEmpty() || !seen.add(id))
+                continue;
+            out.add(card);
+        }
+        out.sort((a, b) -> yearLabel(b).compareTo(yearLabel(a)));
+        return out;
+    }
+
     /** الاسم العربي الكامل من الهوية أو البطاقة، وإلا اسم الدخول. */
     public static String fullNameAr(Context c) {
         JSONObject me = meCached(c);

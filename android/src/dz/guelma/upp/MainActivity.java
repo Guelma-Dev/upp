@@ -2082,6 +2082,13 @@ public class MainActivity extends Activity {
         collectFrAr(Grades.examens(this), map);
         collectFrAr(Grades.cc(this), map);
         collectFrAr(Grades.annual(this), map);
+        // سنة نقاط مختارة غير الحالية: أسماؤها تترجم من ردودها هي
+        if (!gradesDia.isEmpty() && !gradesDia.equals(Identity.dia(this))) {
+            collectFrAr(Grades.bilans(this, gradesDia), map);
+            collectFrAr(Grades.examens(this, gradesDia), map);
+            collectFrAr(Grades.cc(this, gradesDia), map);
+            collectFrAr(Grades.annual(this, gradesDia), map);
+        }
         // ترجمة معروفة أخيرا: تربح دائما إن غاب العربي من كل الردود
         // أو جاء حقل *Ar نفسه بالفرنسي (حال التقويم notesCC)
         String[][] known = {
@@ -2602,6 +2609,9 @@ public class MainActivity extends Activity {
     }
 
     private int gradesTab = 0;
+    // سنة النقاط المختارة بـdia بطاقة تسجيلها؛ فارغ = السنة الحالية
+    private String gradesDia = "";
+    private volatile String gradesYearLoading = "";
 
     private ScrollView grades() {
         LinearLayout[] h = new LinearLayout[1];
@@ -2630,12 +2640,82 @@ public class MainActivity extends Activity {
         tabsP.topMargin = Ui.dp(this, 12);
         col.addView(tabs, tabsP);
 
+        // اختيار السنة: كل بطاقة تسجيل سنة، ولكل سنة نقاطها بـdia تاعها
+        java.util.List<JSONObject> years = Identity.years(this);
+        String currentDia = Identity.dia(this);
+        if (gradesDia.isEmpty()) gradesDia = currentDia;
+        boolean diaKnown = false;
+        for (JSONObject y : years)
+            if (Store.pick(y, "id").equals(gradesDia)) diaKnown = true;
+        if (!diaKnown) gradesDia = currentDia;
+        final String dia = gradesDia;
+        final boolean yearLoading = dia.equals(gradesYearLoading)
+                || (dia.equals(currentDia) && gradesLoading);
+        if (!years.isEmpty()) {
+            LinearLayout yearRow = new LinearLayout(this);
+            yearRow.setOrientation(LinearLayout.HORIZONTAL);
+            yearRow.setGravity(Gravity.CENTER_VERTICAL);
+            TextView yearTitle = Ui.text(this, "السنة", 14.5f, Ui.bold(this), Ui.INK);
+            yearRow.addView(yearTitle);
+            HorizontalScrollView yearScroll = new HorizontalScrollView(this);
+            yearScroll.setHorizontalScrollBarEnabled(false);
+            LinearLayout yearChips = new LinearLayout(this);
+            yearChips.setOrientation(LinearLayout.HORIZONTAL);
+            yearChips.setPadding(Ui.dp(this, 10), 0, 0, 0);
+            // سنة مكررة (إعادة) تتميز بالمستوى حتى ما تتلخبطش الحبات
+            java.util.Map<String, Integer> labelCount = new java.util.HashMap<>();
+            for (JSONObject y : years)
+                labelCount.merge(Identity.yearLabel(y), 1, Integer::sum);
+            for (JSONObject y : years) {
+                final String yDia = Store.pick(y, "id");
+                String label = Identity.yearLabel(y);
+                if (labelCount.getOrDefault(label, 0) > 1) {
+                    String lvl = Store.pick(y, "niveauCode", "codeNiveau",
+                            "niveauLibelleCourtAr", "niveauLibelleCourt");
+                    if (!lvl.isEmpty()) label = label + " · " + lvl;
+                }
+                TextView yc = chip(label, yDia.equals(dia));
+                yc.setTextSize(13);
+                yc.setPadding(Ui.dp(this, 16), Ui.dp(this, 7),
+                        Ui.dp(this, 16), Ui.dp(this, 7));
+                yc.setOnClickListener(v -> {
+                    if (yDia.equals(gradesDia)) return;
+                    gradesDia = yDia;
+                    select(1);
+                    // سنة ما تجلبتش قبل: تجلب نقاطها هي برك
+                    if (!Grades.hasAny(this, yDia)
+                            && !yDia.equals(gradesYearLoading)) {
+                        gradesYearLoading = yDia;
+                        new Thread(() -> {
+                            try { Grades.refreshYear(this, yDia); }
+                            catch (Exception ignored) { }
+                            gradesYearLoading = "";
+                            runOnUiThread(this::refreshInPlace);
+                        }).start();
+                    }
+                });
+                LinearLayout.LayoutParams ycp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT);
+                ycp.setMarginStart(Ui.dp(this, 8));
+                yearChips.addView(yc, ycp);
+            }
+            yearScroll.addView(yearChips);
+            yearRow.addView(yearScroll, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            LinearLayout.LayoutParams yrp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            yrp.topMargin = Ui.dp(this, 12);
+            col.addView(yearRow, yrp);
+        }
+
         java.util.Map<String, String> frAr = frArMap();
         // ---- كشف النقاط: بطاقة لكل فترة، أقسام وحدات UE، معدل وأرصدة ----
-        JSONArray bilans = gradesTab == 0 ? Grades.bilans(this) : new JSONArray();
+        JSONArray bilans = gradesTab == 0 ? Grades.bilans(this, dia) : new JSONArray();
         if (gradesTab == 0 && bilans.length() == 0) {
             section(col, "كشف النقاط", "");
-            emptySmall(col, gradesLoading ? "جاري الجلب"
+            emptySmall(col, yearLoading ? "جاري الجلب"
                     : "لا يوجد كشف نقاط منشور بعد");
         }
         for (int i = 0; i < bilans.length(); i++) {
@@ -2710,7 +2790,7 @@ public class MainActivity extends Activity {
 
         // ---- علامات الامتحانات: صفوف مضغوطة بشارات ملونة ----
         if (gradesTab == 0) {
-        JSONArray examens = Grades.examens(this);
+        JSONArray examens = Grades.examens(this, dia);
         List<JSONObject> examRows = new ArrayList<>();
         for (int i = 0; i < examens.length(); i++) {
             JSONObject g = examens.optJSONObject(i);
@@ -2721,7 +2801,7 @@ public class MainActivity extends Activity {
         section(col, "علامات الامتحانات",
                 examRows.isEmpty() ? "" : examRows.size() + " علامة");
         if (examRows.isEmpty()) {
-            emptySmall(col, gradesLoading ? "جاري الجلب" : "لا توجد علامات منشورة");
+            emptySmall(col, yearLoading ? "جاري الجلب" : "لا توجد علامات منشورة");
         } else {
             for (int i = 0; i < examRows.size(); i++) {
                 JSONObject g = examRows.get(i);
@@ -2750,7 +2830,7 @@ public class MainActivity extends Activity {
         }
         // ---- التقويم: مجمع بالفترة، أسماء عربية واتجاه عربي ----
         if (gradesTab == 1) {
-        JSONArray cc = Grades.cc(this);
+        JSONArray cc = Grades.cc(this, dia);
         java.util.Map<String, List<JSONObject>> ccByPeriod = new java.util.LinkedHashMap<>();
         int ccCount = 0;
         for (int i = 0; i < cc.length(); i++) {
@@ -2772,7 +2852,7 @@ public class MainActivity extends Activity {
         }
         section(col, "التقويم", ccCount == 0 ? "" : ccCount + " علامة");
         if (ccByPeriod.isEmpty()) {
-            emptySmall(col, gradesLoading ? "جاري الجلب" : "لا توجد علامات منشورة");
+            emptySmall(col, yearLoading ? "جاري الجلب" : "لا توجد علامات منشورة");
         } else {
             for (java.util.Map.Entry<String, List<JSONObject>> e : ccByPeriod.entrySet()) {
                 section(col, e.getKey(), "");
