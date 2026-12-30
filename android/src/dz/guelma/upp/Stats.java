@@ -37,7 +37,10 @@ final class Stats {
     static boolean setServerUrl(Context c, String url) {
         String u = url == null ? "" : url.trim();
         while (u.endsWith("/")) u = u.substring(0, u.length() - 1);
-        if (!u.isEmpty() && !u.startsWith("https://")) return false;
+        // مضيف مثبت: تغيير الرابط كان يوجّه كلمة مرور المسؤول
+        // وأسرار الدعم لأي مضيف https. فارغ = الافتراضي.
+        if (!u.isEmpty() && !"https://upp-admin.onrender.com".equals(u))
+            return false;
         prefs(c).edit().putString("server_url", u).apply();
         return true;
     }
@@ -52,6 +55,8 @@ final class Stats {
     }
 
     private static final java.util.concurrent.atomic.AtomicBoolean reporting =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+    private static final java.util.concurrent.atomic.AtomicBoolean loginPending =
             new java.util.concurrent.atomic.AtomicBoolean(false);
 
     /**
@@ -68,7 +73,11 @@ final class Stats {
         final Context app = c.getApplicationContext();
         if (serverUrl(app).isEmpty()) return;
         if (!"dz.guelma.upp".equals(app.getPackageName())) return;
-        if (!reporting.compareAndSet(false, true)) return;
+        if (!reporting.compareAndSet(false, true)) {
+            // إبلاغ السبلاش جارٍ: حدث الدخول لا يضيع، ينفذ بعده.
+            if (withLogin) loginPending.set(true);
+            return;
+        }
         new Thread(() -> {
             try {
                 SharedPreferences p = prefs(app);
@@ -84,7 +93,10 @@ final class Stats {
                     if (send(app, "login")) p.edit()
                             .putString("login_sent_day", today).apply();
                 }
-            } finally { reporting.set(false); }
+            } finally {
+                reporting.set(false);
+                if (loginPending.getAndSet(false)) report(app, true);
+            }
         }).start();
     }
 
@@ -420,8 +432,10 @@ final class Stats {
                              JSONObject body, Done done) {
         final Context app = c.getApplicationContext();
         new Thread(() -> {
+            // كلمة مرور المسؤول لمسارات المسؤول فقط، لا العامة.
             JSONObject r = request(app, method, path, body,
-                    Admin.sessionPassword());
+                    path.startsWith("/api/admin/")
+                            ? Admin.sessionPassword() : null);
             String error = r == null ? "unreachable"
                     : (r.optBoolean("ok", false) ? null
                             : r.optString("error", "error"));

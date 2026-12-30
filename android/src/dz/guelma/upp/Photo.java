@@ -188,7 +188,6 @@ public final class Photo {
             // المحلية ما تحبسش الرسمية: كي تنجح الرسمية تحل محلها
             if (officialCached(c) != null) return false;
             SharedPreferences p = c.getSharedPreferences("upp_cache", Context.MODE_PRIVATE);
-            p.edit().remove(failKey(c)).apply(); // مفتاح قديم صريح
             long lastFail = p.getLong(failKey(c), 0);
             if (lastFail > 0 && System.currentTimeMillis() - lastFail < FAIL_TTL) return false;
             // cloud-copy patch: حتى 3 محاولات بفاصل 1.2/2.4 ثا، و404 يوقف فورا

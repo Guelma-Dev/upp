@@ -102,6 +102,9 @@ SCHEMA = """
         ts BIGINT, client_id TEXT);
     CREATE TABLE IF NOT EXISTS admin_auth(
         id INTEGER PRIMARY KEY, salt TEXT, hash TEXT, ts BIGINT);
+    CREATE INDEX IF NOT EXISTS idx_events_install
+        ON events(install_id, day);
+    CREATE INDEX IF NOT EXISTS idx_events_day ON events(day);
 """
 
 
@@ -382,6 +385,15 @@ def reschedule_pending():
                     (now,)):
                 schedule_push(table, r["id"], r["title"], r["body"],
                               r["scheduled_at"])
+        # متأخر غير مدفوع (نوم/إعادة تشغيل وقت الجدولة): ادفعه الآن
+        # بدل ضياعه، ما دام حديثا (يوم واحد) حتى لا يفاجئ القديم.
+        for r in conn.execute(
+                "SELECT id,title,body FROM notifications "
+                "WHERE scheduled_at IS NOT NULL AND scheduled_at<=? "
+                "AND scheduled_at>? AND (pushed IS NULL OR pushed=0)",
+                (now, now - 86400)):
+            schedule_push("notifications", r["id"], r["title"],
+                          r["body"], now)
         conn.close()
     except Exception:
         pass
@@ -461,13 +473,14 @@ class Handler(BaseHTTPRequestHandler):
 
     # ------------------------------------------------------------ مساعدات
     def client_ip(self):
-        # أول X-Forwarded-For بحذر: يقبل فقط إن كان IP صالحا شكلا،
-        # وإلا يرجع لعنوان الاتصال الفعلي.
+        # آخر X-Forwarded-For: القيم الأولى يكتبها العميل نفسه
+        # فيزورها لتجاوز حدود المعدل وقفل المصادقة، والأخيرة
+        # يضيفها بروكسي Render الموثوق.
         forwarded = self.headers.get_all("X-Forwarded-For") or []
         if forwarded:
-            first = ",".join(forwarded).split(",", 1)[0].strip()
+            last = ",".join(forwarded).rsplit(",", 1)[-1].strip()
             try:
-                return str(ipaddress.ip_address(first))
+                return str(ipaddress.ip_address(last))
             except ValueError:
                 pass
         return self.client_address[0]
@@ -580,7 +593,7 @@ class Handler(BaseHTTPRequestHandler):
         ip = self.client_ip()
         if path == "/health":
             return self.reply(200, {"ok": True, "supportReplies": True,
-                                        "installsFix": True})
+                                        "installsFix": True, "auditFix": True})
         if path in POST_PATHS:
             return self.reply_method_not_allowed("POST")
         if self.is_admin_path(path):
@@ -1275,6 +1288,12 @@ class Handler(BaseHTTPRequestHandler):
                                             "fcm": bool(FCM_PROJECT_ID)})
             raise
         notif_key = prefix + str(row_id)
+        if table == "announcements" and (not enabled or wilaya):
+            # معطل أو موجه لولاية: لا دفع عام لكل الطلبة،
+            # يظهر داخل التطبيق للمعنيين فقط.
+            return self.reply(200, {"ok": True, "pushed": False,
+                                    "id": notif_key,
+                                    "fcm": bool(FCM_PROJECT_ID)})
         if schedule_at:
             schedule_push(table, row_id, title, body, schedule_at)
             return self.reply(200, {"ok": True, "pushed": False,

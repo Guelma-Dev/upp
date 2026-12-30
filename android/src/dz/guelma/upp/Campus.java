@@ -273,25 +273,6 @@ return "تعذر الوصول إلى خادم PMS، حاول لاحقا";
         }
     }
 
-    /**
-     * استرجاع/تغيير كلمة سر PMS من الرسمي: api_forgot_password.php
-     * بحقول username + new_password (من سلاسل libapp.so). لا يستعمل
-     * إلا بطلب صريح من محمد داخل التطبيق. ينادى في الخلفية.
-     */
-    public static boolean pmsForgotPassword(String user, String newPassword) {
-        String u = pmsUsername(user);
-        if (u.isEmpty() || newPassword == null || newPassword.isEmpty())
-            return false;
-        try {
-            Net.Result r = Net.postFormSlow(PMS + "/api_forgot_password.php",
-                    "username=" + enc(u) + "&new_password=" + enc(newPassword));
-            return r.code == 200
-                    && "success".equalsIgnoreCase(r.json().optString("status").trim());
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
     public static JSONArray pmsRows(Context c, String endpoint) {
         return Store.arr(Store.cached(c, "pms_" + endpoint));
     }
@@ -404,11 +385,21 @@ return "تعذر الوصول إلى خادم PMS، حاول لاحقا";
             int ahead = (se.dayIdx - today + 7) % 7;
             if (ahead == 0 && !se.time.isEmpty() && se.time.compareTo(hm) < 0)
                 ahead = 7;
-            int key = ahead * 10000 + (se.time.isEmpty() ? 0
-                    : Integer.parseInt(se.time.replace(":", "")));
+            int key = ahead * 10000 + timeKey(se.time);
             if (key < bestKey) { bestKey = key; best = se; }
         }
         return best;
+    }
+
+    /** وقت خام من PMS إلى HHmm بأمان؛ غير الصالح يذهب لآخر اليوم. */
+    private static int timeKey(String t) {
+        try {
+            String[] p = t.trim().split(":");
+            int h = Integer.parseInt(p[0].trim());
+            int m = p.length > 1 ? Integer.parseInt(p[1].trim()) : 0;
+            if (h < 0 || h > 23 || m < 0 || m > 59) return 2359;
+            return h * 100 + m;
+        } catch (Exception e) { return 2359; }
     }
 
     // ===== النقل الحي mybus بلا توكن (تطبيع native.js حرفيا) =====

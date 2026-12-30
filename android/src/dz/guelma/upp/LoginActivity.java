@@ -340,10 +340,13 @@ public class LoginActivity extends Activity {
             try {
                 Net.Result r = Net.login(user, pass);
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     busy = false;
                     btn.setEnabled(true);
                     btn.setAlpha(1f);
-                    if (r.code >= 200 && r.code < 300 && !r.json().optString("token").isEmpty()) {
+                    if (r.code >= 200 && r.code < 300
+                            && !r.json().optString("token").isEmpty()
+                            && !r.json().optString("uuid").isEmpty()) {
                         Session.save(this, r.json());
                         // الجلسة تحفظ دائما: لا خروج إلا بزر تسجيل الخروج
                         Session.saveVault(this, user, pass);

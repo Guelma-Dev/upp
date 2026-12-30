@@ -328,6 +328,7 @@ public class MainActivity extends Activity {
         head.addView(Ui.text(this, title, 24, Ui.black(this), Ui.INK),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         FrameLayout back = circleBtn(Icons.BACK);
+        back.setContentDescription("رجوع");
         back.setOnClickListener(v -> goBack());
         head.addView(back);
         col.addView(head);
@@ -358,7 +359,7 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(Ui.dp(this, 20), Ui.dp(this, 20));
         ip.gravity = Gravity.CENTER;
         box.addView(icon, ip);
-        box.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 42), Ui.dp(this, 42)));
+        box.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
         Ui.press(box);
         return box;
     }
@@ -422,6 +423,8 @@ public class MainActivity extends Activity {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER);
         col.setBackgroundColor(Ui.BG);
+        col.setClickable(true);
+        col.setFocusable(true);
         col.setPadding(Ui.dp(this, 36), Ui.dp(this, 24), Ui.dp(this, 36), Ui.dp(this, 24));
         LogoView logo = new LogoView(this);
         LinearLayout.LayoutParams logoP = new LinearLayout.LayoutParams(
@@ -563,6 +566,8 @@ public class MainActivity extends Activity {
         if (updateOverlay != null || shellRef == null) return;
         FrameLayout dim = new FrameLayout(this);
         dim.setBackgroundColor(Color.argb(120, 20, 19, 17));
+        dim.setClickable(true);
+        dim.setFocusable(true);
         dim.setTag(mandatory);
         LinearLayout card = mealsCard();
         card.setPadding(Ui.dp(this, 24), Ui.dp(this, 26), Ui.dp(this, 24), Ui.dp(this, 22));
@@ -1766,6 +1771,8 @@ public class MainActivity extends Activity {
         LinearLayout nameCard = whiteCard();
         EditText name = new EditText(this);
         name.setHint("اسم المادة");
+        name.setTextColor(Ui.INK);
+        name.setHintTextColor(Ui.MUTED);
         name.setTypeface(Ui.med(this));
         name.setTextSize(15);
         name.setBackground(null);
@@ -1862,6 +1869,8 @@ public class MainActivity extends Activity {
         LinearLayout salleCard = whiteCard();
         EditText salle = new EditText(this);
         salle.setHint("القاعة");
+        salle.setTextColor(Ui.INK);
+        salle.setHintTextColor(Ui.MUTED);
         salle.setTypeface(Ui.med(this));
         salle.setTextSize(15);
         salle.setBackground(null);
@@ -3318,9 +3327,14 @@ public class MainActivity extends Activity {
                     WebView view, WebResourceRequest request) {
                 String url = request.getUrl() == null ? ""
                         : request.getUrl().toString();
-                // كلشي يبقى داخل العارض؛ الروابط الخارجية ما تفتحش كروم
-                if (url.startsWith("https://") || url.startsWith("http://")
-                        || url.startsWith("about:"))
+                // مضيفات سكريبد فقط داخل العارض؛ غيرها يحجب
+                // حتى لا يعرض تصيد داخل واجهة التطبيق.
+                String host = request.getUrl() == null ? ""
+                        : String.valueOf(request.getUrl().getHost());
+                if (url.startsWith("about:")
+                        || (url.startsWith("https://")
+                            && (host.equals("scribd.com")
+                                || host.endsWith(".scribd.com"))))
                     return false;
                 return true;
             }
@@ -5516,8 +5530,7 @@ public class MainActivity extends Activity {
 
     private void openUrl(String url) {
         try {
-            if (url == null || !(url.startsWith("https://")
-                    || url.startsWith("http://")))
+            if (url == null || !url.startsWith("https://"))
                 throw new IllegalArgumentException("scheme");
             startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)));
         } catch (Exception e) {
@@ -8376,7 +8389,6 @@ public class MainActivity extends Activity {
         String[][] rows = {
                 {"الإشعارات", "notifications"},
                 {"تذكير الحصص", "class_reminder"},
-                {"تذكير الامتحانات", "exam_reminder"},
         };
         for (String[] r : rows) {
             String key = r[1];
