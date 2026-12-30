@@ -451,17 +451,30 @@ final class Stats {
         final Context app = c.getApplicationContext();
         new Thread(() -> {
             // كلمة مرور المسؤول لمسارات المسؤول فقط، لا العامة.
-            JSONObject r = request(app, method, path, body,
-                    path.startsWith("/api/admin/")
-                            && !path.equals("/api/admin/identity/check")
-                            ? Admin.sessionPassword() : null);
-            String error = r == null ? "unreachable"
-                    : (r.optBoolean("ok", false) ? null
-                            : r.optString("error", "error"));
+            String pw = path.startsWith("/api/admin/")
+                    && !path.equals("/api/admin/identity/check")
+                    ? Admin.sessionPassword() : null;
+            // الإحصائيات: مهلة طويلة ومحاولة ثانية، خادم Render
+            // النائم استيقاظه يفوت مهلة القراءة العادية (20 ثانية)
+            // فكانت اللوحة تعلق على «تعذر جلب الإحصائيات».
+            JSONObject r = "/api/admin/stats".equals(path)
+                    ? request(app, method, path, body, pw, 15000, 60000)
+                    : request(app, method, path, body, pw);
+            if (r == null && "/api/admin/stats".equals(path)) {
+                try { Thread.sleep(6000); }
+                catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                r = request(app, method, path, body, pw, 15000, 60000);
+            }
+            final JSONObject result = r;
+            String error = result == null ? "unreachable"
+                    : (result.optBoolean("ok", false) ? null
+                            : result.optString("error", "error"));
             if (c instanceof android.app.Activity)
                 ((android.app.Activity) c).runOnUiThread(
-                        () -> done.onDone(r, error));
-            else done.onDone(r, error);
+                        () -> done.onDone(result, error));
+            else done.onDone(result, error);
         }).start();
     }
 

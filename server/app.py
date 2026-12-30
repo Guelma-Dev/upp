@@ -597,7 +597,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/health":
             return self.reply(200, {"ok": True, "supportReplies": True,
                                         "installsFix": True, "auditFix": True,
-                                        "risksFix": True})
+                                        "risksFix": True, "statsFix": True})
         if path in POST_PATHS:
             return self.reply_method_not_allowed("POST")
         if self.is_admin_path(path):
@@ -657,8 +657,12 @@ class Handler(BaseHTTPRequestHandler):
     # سجلات التجربة القديمة (حدث Neon التجريبي 2026-12-27 بولاية
     # test ونسخة *-neon-test) لا تحسب تثبيتا ولا نشاطا ولا ولاية:
     # كانت تظهر في اللوحة كأنها طالب ثالث وهي ليست هاتفا أصلا.
+    # النمط يمر معاملا لا حرفيا في SQL: % الحرفية يكسرها psycopg2
+    # على Neon (يفسرها موضع معامل) فيرجع /api/admin/stats بـ500
+    # وتظهر اللوحة «—» و«تعذر جلب الإحصائيات» (عطل 0.9.40).
     TEST_FILTER = ("COALESCE(wilaya,'')<>'test' "
-                   "AND COALESCE(version,'') NOT LIKE '%-neon-test'")
+                   "AND COALESCE(version,'') NOT LIKE ?")
+    TEST_PATTERN = "%-neon-test"
 
     def stats(self, conn):
         today = date.today().isoformat()
@@ -666,14 +670,15 @@ class Handler(BaseHTTPRequestHandler):
         f = self.TEST_FILTER
         installs = conn.execute(
             f"SELECT COUNT(DISTINCT install_id) n FROM events "
-            f"WHERE {f}").fetchone()["n"]
+            f"WHERE {f}", (self.TEST_PATTERN,)).fetchone()["n"]
         logins_today = conn.execute(
             f"SELECT COUNT(DISTINCT install_id) n FROM events "
             f"WHERE event='login' AND day=? AND {f}",
-            (today,)).fetchone()["n"]
+            (today, self.TEST_PATTERN)).fetchone()["n"]
         active_week = conn.execute(
             f"SELECT COUNT(DISTINCT install_id) n FROM events "
-            f"WHERE day>=? AND {f}", (week,)).fetchone()["n"]
+            f"WHERE day>=? AND {f}",
+            (week, self.TEST_PATTERN)).fetchone()["n"]
         # لكل معرف تثبيت: أحدث نسخة، وآخر ولاية غير فارغة (حدث قبل
         # الدخول بلا ولاية كان يمسح ولاية معروفة فيظهر «غير معروفة»
         # رغم أن الهاتف معروف الولاية من حدث سابق)، وأول/آخر ظهور.
@@ -684,7 +689,8 @@ class Handler(BaseHTTPRequestHandler):
         versions, wilayas, detail = {}, {}, []
         rows = conn.execute(
             f"SELECT install_id, event, version, wilaya, day, ts "
-            f"FROM events WHERE {f} ORDER BY ts").fetchall()
+            f"FROM events WHERE {f} ORDER BY ts",
+            (self.TEST_PATTERN,)).fetchall()
         by_id = {}
         for r in rows:
             d = by_id.setdefault(r["install_id"], {

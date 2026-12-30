@@ -6575,6 +6575,17 @@ public class MainActivity extends Activity {
             emptySmall(col, adminStatsError == null ? "جاري جلب الإحصائيات"
                     : "تعذر جلب الإحصائيات من الخادم");
             if (adminStatsError == null) loadAdminStats(col);
+            else {
+                // بلا زر إعادة كانت الشاشة تعلق على الخطأ حتى
+                // إعادة إنشاء القسم بعد دقيقة.
+                TextView retry = adminGhostButton("إعادة المحاولة");
+                retry.setOnClickListener(v -> {
+                    adminStatsError = null;
+                    adminStatsAt = 0;
+                    dashFill(col);
+                });
+                col.addView(retry);
+            }
         } else {
             adminDistribution(col, st);
             adminInstallDetail(col, st);
