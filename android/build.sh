@@ -78,7 +78,13 @@ if [ "$MODE" = "release" ]; then
   : "${KEYSTORE:?set KEYSTORE}" "${KEY_ALIAS:?set KEY_ALIAS}" "${KS_PASS:?set KS_PASS}"
 else
   # مفتاح debug ثابت خارج build/ حتى يبقى التوقيع نفسه والتثبيت فوق النسخة السابقة يخدم
-  KEYSTORE=debug.jks; KEY_ALIAS=uppdebug; KS_PASS=uppdebug
+  # كلمة سر المفتاح خارج السكربت المنشور: بيئة أو ملف محلي 600
+  # (android/.ks-pass، لا ينشر أبدا). نسخة المفتاح الاحتياطية
+  # المشفرة AES-256 عند محمد خارج المشروع، وفكها تحقق بالبصمة.
+  KEYSTORE=debug.jks; KEY_ALIAS=uppdebug
+  KS_PASS="${UPP_KS_PASS:-}"
+  [ -n "$KS_PASS" ] || KS_PASS="$(cat .ks-pass 2>/dev/null || true)"
+  [ -n "$KS_PASS" ] || { echo "PREFLIGHT: set UPP_KS_PASS or android/.ks-pass"; exit 1; }
   [ -f "$KEYSTORE" ] || "$JDK/bin/keytool" -genkeypair -keystore "$KEYSTORE" -alias "$KEY_ALIAS" \
     -keyalg RSA -keysize 2048 -validity 3650 \
     -storepass "$KS_PASS" -keypass "$KS_PASS" -dname "CN=UPP Debug" >/dev/null 2>&1

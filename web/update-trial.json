@@ -1,9 +1,9 @@
 {
-  "versionCode": 60,
-  "versionName": "0.9.39",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.39-6538d536.apk",
-  "size": 2639531,
-  "sha256": "6538d536b3840ea5ce58c92007daa9ef98f9324480581de0c597c2b7a241ff42",
+  "versionCode": 61,
+  "versionName": "0.9.40",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.40-14c04a54.apk",
+  "size": 2901675,
+  "sha256": "14c04a5458c8f8a9a16bce9f5a3d7ff9cc9bbe737fb29d7f342c42322f8b03c6",
   "mandatory": false,
-  "notes": "إصلاحات الفحص الكلي"
+  "notes": "تأمين: QR محلي، توقيع وجبات مقيد، هوية مسؤول خادمية، شهادة PMS مثبتة، إحصاءات دقيقة"
 }

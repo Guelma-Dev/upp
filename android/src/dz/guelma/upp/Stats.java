@@ -188,6 +188,24 @@ final class Stats {
         } catch (Exception e) { done.onDone(null, "error"); }
     }
 
+    /** فحص هوية المسؤول خادميا: لا هاش رقم تسجيل في APK بعد اليوم. */
+    static void checkAdminIdentity(Context c, Done done) {
+        try {
+            JSONObject b = new JSONObject();
+            b.put("identityHash", Admin.identityHash(c));
+            call(c, "POST", "/api/admin/identity/check", b, done);
+        } catch (Exception e) { done.onDone(null, "error"); }
+    }
+
+    /** تسجيل هوية المسؤول خادميا بكلمة مروره المثبتة (ترحيل مرة). */
+    static void registerAdminIdentity(Context c, Done done) {
+        try {
+            JSONObject b = new JSONObject();
+            b.put("identityHash", Admin.identityHash(c));
+            call(c, "POST", "/api/admin/identity", b, done);
+        } catch (Exception e) { done.onDone(null, "error"); }
+    }
+
     /** تغيير كلمة مرور المسؤول على الخادم بعد إثبات الحالية. */
     static void changeAdminPassword(Context c, String next, Done done) {
         try {
@@ -435,6 +453,7 @@ final class Stats {
             // كلمة مرور المسؤول لمسارات المسؤول فقط، لا العامة.
             JSONObject r = request(app, method, path, body,
                     path.startsWith("/api/admin/")
+                            && !path.equals("/api/admin/identity/check")
                             ? Admin.sessionPassword() : null);
             String error = r == null ? "unreachable"
                     : (r.optBoolean("ok", false) ? null

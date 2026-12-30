@@ -67,6 +67,7 @@ public class MainActivity extends Activity {
     private volatile boolean gradesLoading = false;
     private boolean suppressAnim = false;
     private WebView scribdWeb;
+    private boolean adminBootstrap = false;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -75,6 +76,11 @@ public class MainActivity extends Activity {
                 new android.graphics.drawable.ColorDrawable(Ui.BG));
         Session.migrateLegacy(this);
         Admin.restore(this);
+        // هوية المسؤول تتحقق خادميا (لا هاش في APK): عند وصول
+        // النتيجة يعاد بناء التبويب الحالي إن ظهر مدخل المسؤول.
+        Admin.refreshIdentityAsync(this, () -> runOnUiThread(() -> {
+            if (!isFinishing() && Admin.isAdmin(this)) refreshInPlace();
+        }));
         LinearLayout root = new LinearLayout(this);
         rootRef = root;
         root.setOrientation(LinearLayout.VERTICAL);
@@ -3478,6 +3484,13 @@ public class MainActivity extends Activity {
     /** بطاقة الإصدار وفحص التحديث كيما الوجبات: عمودان وزر حبة. */
     private LinearLayout versionCard() {
         LinearLayout card = mealsCard();
+        // ضغط مطول على بطاقة الإصدار: مدخل مسؤول مخفي لهاتف جديد
+        // (الهوية لم تسجل/تخزن بعد) محمي بكلمة مرور المسؤول خادميا.
+        card.setOnLongClickListener(v -> {
+            adminBootstrap = true;
+            subScreen("قسم المسؤول", dashboardBody());
+            return true;
+        });
         card.setPadding(Ui.dp(this, 18), Ui.dp(this, 18), Ui.dp(this, 18), Ui.dp(this, 18));
         LinearLayout cols = new LinearLayout(this);
         cols.setOrientation(LinearLayout.HORIZONTAL);
@@ -6030,9 +6043,9 @@ public class MainActivity extends Activity {
         long wilayas = st == null ? -1 : st.optLong("supportUnread", -1);
         String[][] cards = {
                 {"إجمالي التثبيتات", installs < 0 ? "—" : String.valueOf(installs),
-                        "كل من ثبت التطبيق", "1"},
+                        "معرفات تثبيت مجهولة", "1"},
                 {"نشطون اليوم", logins < 0 ? "—" : String.valueOf(logins),
-                        "فتحوا التطبيق اليوم", "0"},
+                        "سجلوا دخولهم اليوم", "0"},
                 {"نشطون آخر 7 أيام", week < 0 ? "—" : String.valueOf(week),
                         "فتحوا التطبيق هذا الأسبوع", "0"},
                 {"دعم غير مقروء", wilayas < 0 ? "—" : String.valueOf(wilayas),
@@ -6209,11 +6222,53 @@ public class MainActivity extends Activity {
         col.addView(card, cp);
     }
 
+    /**
+     * تفصيل التثبيتات: سطر لكل معرف تثبيت مجهول (أول/آخر ظهور،
+     * أول/آخر نسخة، الولاية، أيام الدخول) حتى يعرف المسؤول من أين
+     * جاء كل عدد. سجلات التجربة القديمة مستبعدة خادميا.
+     */
+    private void adminInstallDetail(LinearLayout col, JSONObject st) {
+        org.json.JSONArray detail = st == null ? null
+                : st.optJSONArray("installDetail");
+        if (detail == null || detail.length() == 0) return;
+        section(col, "تفصيل التثبيتات", "");
+        LinearLayout card = whiteCard();
+        card.setPadding(Ui.dp(this, 16), Ui.dp(this, 8),
+                Ui.dp(this, 16), Ui.dp(this, 8));
+        for (int i = 0; i < detail.length(); i++) {
+            JSONObject d = detail.optJSONObject(i);
+            if (d == null) continue;
+            if (i > 0) divider(card);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 10));
+            String wilaya = d.optString("wilaya");
+            row.addView(Ui.text(this,
+                    "ولاية " + (wilaya.isEmpty() ? "غير معروفة" : wilaya)
+                            + " · " + d.optString("version", "—")
+                            + " · " + d.optString("id"),
+                    14.5f, Ui.bold(this), Ui.INK));
+            TextView sub = Ui.text(this,
+                    "أول ظهور " + d.optString("firstDay")
+                            + " (" + d.optString("firstVersion", "—") + ")"
+                            + " · آخر ظهور " + d.optString("lastDay")
+                            + " · أيام دخول " + d.optLong("loginDays"),
+                    12.5f, Ui.med(this), Ui.MUTED);
+            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            sp.topMargin = Ui.dp(this, 3);
+            row.addView(sub, sp);
+            card.addView(row);
+        }
+        col.addView(card);
+    }
+
     private View dashboardBody() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         Admin.restore(this);
-        if (!Admin.isAdmin(this)) {
+        if (!Admin.isAdmin(this) && !adminBootstrap && !Admin.unlocked()) {
             emptySmall(col, "غير متاح");
             return col;
         }
@@ -6223,12 +6278,13 @@ public class MainActivity extends Activity {
 
     /** حارس كل شاشات المسؤول: حساب المسؤول وجلسة مفتوحة معا. */
     private boolean adminAllowed() {
-        return Admin.isAdmin(this) && Admin.unlocked();
+        return Admin.unlocked()
+                && (Admin.isAdmin(this) || adminBootstrap);
     }
 
     private void dashFill(LinearLayout col) {
         col.removeAllViews();
-        if (!Admin.isAdmin(this)) {
+        if (!Admin.isAdmin(this) && !adminBootstrap && !Admin.unlocked()) {
             emptySmall(col, "غير متاح");
             return;
         }
@@ -6428,13 +6484,26 @@ public class MainActivity extends Activity {
         if (!adminAllowed()) { dashFill(col); return; }
         Stats.claimAdmin(this, (r, err) -> {
             if (!adminAllowed()) { dashFill(col); return; }
-            if (err != null)
+            if (err != null) {
                 Toast.makeText(this,
                         "كلمة مرور الخادم غير مطابقة، الأرقام قد لا تظهر",
                         Toast.LENGTH_LONG).show();
-            adminStats = null;
-            adminStatsError = null;
-            dashFill(col);
+                adminStats = null;
+                adminStatsError = null;
+                dashFill(col);
+                return;
+            }
+            // كلمة الخادم ثبتت: تسجل هوية هذا الحساب عنده وتخزن
+            // محليا مشفرة، فيظهر مدخل المسؤول لهذا الحساب وحده.
+            Stats.registerAdminIdentity(this, (r2, err2) -> {
+                if (err2 == null) {
+                    Admin.cacheIdentity(this, true);
+                    adminBootstrap = false;
+                }
+                adminStats = null;
+                adminStatsError = null;
+                dashFill(col);
+            });
         });
     }
 
@@ -6508,6 +6577,7 @@ public class MainActivity extends Activity {
             if (adminStatsError == null) loadAdminStats(col);
         } else {
             adminDistribution(col, st);
+            adminInstallDetail(col, st);
         }
 
         if (st != null) {

@@ -81,7 +81,8 @@ POST_PATHS = {"/api/events", "/api/support", "/api/support/replies",
               "/api/admin/announcements", "/api/admin/notifications",
               "/api/admin/support/reply", "/api/admin/support/read",
               "/api/admin/support/delete", "/api/admin/support/bulk",
-              "/api/admin/history/delete"}
+              "/api/admin/history/delete", "/api/admin/identity",
+              "/api/admin/identity/check"}
 
 SCHEMA = """
     CREATE TABLE IF NOT EXISTS events(
@@ -101,6 +102,8 @@ SCHEMA = """
         id {serial}, support_id INTEGER, sender TEXT, text TEXT,
         ts BIGINT, client_id TEXT);
     CREATE TABLE IF NOT EXISTS admin_auth(
+        id INTEGER PRIMARY KEY, salt TEXT, hash TEXT, ts BIGINT);
+    CREATE TABLE IF NOT EXISTS admin_identity(
         id INTEGER PRIMARY KEY, salt TEXT, hash TEXT, ts BIGINT);
     CREATE INDEX IF NOT EXISTS idx_events_install
         ON events(install_id, day);
@@ -593,7 +596,8 @@ class Handler(BaseHTTPRequestHandler):
         ip = self.client_ip()
         if path == "/health":
             return self.reply(200, {"ok": True, "supportReplies": True,
-                                        "installsFix": True, "auditFix": True})
+                                        "installsFix": True, "auditFix": True,
+                                        "risksFix": True})
         if path in POST_PATHS:
             return self.reply_method_not_allowed("POST")
         if self.is_admin_path(path):
@@ -650,28 +654,69 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             conn.close()
 
+    # سجلات التجربة القديمة (حدث Neon التجريبي 2026-12-27 بولاية
+    # test ونسخة *-neon-test) لا تحسب تثبيتا ولا نشاطا ولا ولاية:
+    # كانت تظهر في اللوحة كأنها طالب ثالث وهي ليست هاتفا أصلا.
+    TEST_FILTER = ("COALESCE(wilaya,'')<>'test' "
+                   "AND COALESCE(version,'') NOT LIKE '%-neon-test'")
+
     def stats(self, conn):
         today = date.today().isoformat()
         week = (date.today() - timedelta(days=7)).isoformat()
+        f = self.TEST_FILTER
         installs = conn.execute(
-            "SELECT COUNT(DISTINCT install_id) n FROM events").fetchone()["n"]
+            f"SELECT COUNT(DISTINCT install_id) n FROM events "
+            f"WHERE {f}").fetchone()["n"]
         logins_today = conn.execute(
-            "SELECT COUNT(DISTINCT install_id) n FROM events "
-            "WHERE event='login' AND day=?", (today,)).fetchone()["n"]
+            f"SELECT COUNT(DISTINCT install_id) n FROM events "
+            f"WHERE event='login' AND day=? AND {f}",
+            (today,)).fetchone()["n"]
         active_week = conn.execute(
-            "SELECT COUNT(DISTINCT install_id) n FROM events WHERE day>=?",
-            (week,)).fetchone()["n"]
-        # أحدث نسخة لكل تثبيت وولايته الأخيرة
-        versions, wilayas = {}, {}
-        for r in conn.execute(
-                "SELECT version, wilaya FROM ("
-                "SELECT version, wilaya, ROW_NUMBER() OVER ("
-                "PARTITION BY install_id ORDER BY ts DESC) rn FROM events"
-                ") latest WHERE rn=1"):
-            v = r["version"] or "غير معروفة"
+            f"SELECT COUNT(DISTINCT install_id) n FROM events "
+            f"WHERE day>=? AND {f}", (week,)).fetchone()["n"]
+        # لكل معرف تثبيت: أحدث نسخة، وآخر ولاية غير فارغة (حدث قبل
+        # الدخول بلا ولاية كان يمسح ولاية معروفة فيظهر «غير معروفة»
+        # رغم أن الهاتف معروف الولاية من حدث سابق)، وأول/آخر ظهور.
+        # العداد يعد معرفات تثبيت مجهولة: إعادة التثبيت أو مسح
+        # البيانات يولد معرفا جديدا فيعد ثانية، والتحديث على نفس
+        # الهاتف لا يزيد العدد، وفتح التطبيق بلا دخول يحسب تثبيتا
+        # من السبلاش ولا يحسب نشاط اليوم إلا بحدث دخول.
+        versions, wilayas, detail = {}, {}, []
+        rows = conn.execute(
+            f"SELECT install_id, event, version, wilaya, day, ts "
+            f"FROM events WHERE {f} ORDER BY ts").fetchall()
+        by_id = {}
+        for r in rows:
+            d = by_id.setdefault(r["install_id"], {
+                "firstDay": r["day"], "lastDay": r["day"],
+                "firstVersion": r["version"] or "",
+                "version": "", "wilaya": "",
+                "installs": 0, "loginDays": set()})
+            d["lastDay"] = r["day"]
+            if r["version"]:
+                d["version"] = r["version"]
+            w = (r["wilaya"] or "").strip()
+            if w and w.isdigit():
+                d["wilaya"] = str(int(w))
+            if r["event"] == "install":
+                d["installs"] += 1
+            elif r["event"] == "login":
+                d["loginDays"].add(r["day"])
+        for install_id, d in sorted(
+                by_id.items(), key=lambda kv: kv[1]["firstDay"]):
+            v = d["version"] or "غير معروفة"
             versions[v] = versions.get(v, 0) + 1
-            w = (r["wilaya"] or "").strip() or "غير معروفة"
+            w = d["wilaya"] or "غير معروفة"
             wilayas[w] = wilayas.get(w, 0) + 1
+            detail.append({
+                # بصمة قصيرة للتمييز في اللوحة، لا المعرف نفسه
+                "id": hashlib.sha256(
+                    install_id.encode()).hexdigest()[:8],
+                "firstDay": d["firstDay"], "lastDay": d["lastDay"],
+                "firstVersion": d["firstVersion"],
+                "version": d["version"], "wilaya": d["wilaya"],
+                "installEvents": d["installs"],
+                "loginDays": len(d["loginDays"])})
         support_unread = conn.execute(
             "SELECT COUNT(*) n FROM support WHERE COALESCE(is_read,0)=0"
         ).fetchone()["n"]
@@ -679,7 +724,8 @@ class Handler(BaseHTTPRequestHandler):
             "SELECT COUNT(*) n FROM support").fetchone()["n"]
         return {"installs": installs, "loginsToday": logins_today,
                 "activeWeek": active_week, "versions": versions,
-                "wilayas": wilayas, "supportUnread": support_unread,
+                "wilayas": wilayas, "installDetail": detail,
+                "supportUnread": support_unread,
                 "supportTotal": support_total}
 
     # ------------------------------------------------------------ POST
@@ -733,6 +779,11 @@ class Handler(BaseHTTPRequestHandler):
             if retry:
                 return self.reply_rate_limited(retry)
             return self.handle_support(data)
+        if path == "/api/admin/identity/check":
+            retry = rate_hit([(f"identity:{ip}", 60, 3600)])
+            if retry:
+                return self.reply_rate_limited(retry)
+            return self.handle_identity_check(data)
         if path == "/api/gs/sign":
             retry = rate_hit([(f"gs:{ip}", 60, 60)])
             if retry:
@@ -742,6 +793,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/admin/claim":
                 return self.handle_claim(conn, data, ip)
+            if path == "/api/admin/identity":
+                if not self.admin_gate(conn, ip):
+                    return
+                return self.handle_identity_register(conn, data)
             if not self.admin_gate(conn, ip):
                 return
             if path == "/api/admin/password":
@@ -1101,6 +1156,74 @@ class Handler(BaseHTTPRequestHandler):
         conn.commit()
         return self.reply(200, {"ok": True})
 
+    _GS_NONCES = {}
+
+    @staticmethod
+    def _gs_body_ok(body):
+        """قائمة سماح صارمة لأشكال جسم GS الحقيقية في التطبيق فقط.
+
+        فارغ = GET (مطاعم/حجوزاتي) ويحتاج توكن GS في الاستعلام أصلا.
+        غير الفارغ JSON بمفاتيح {uuid,wilaya,residence,token} فقط
+        (دخول GS وحجز وإلغاء)، أو زائد details للحجز: مصفوفة نصوص
+        JSON كل منها {date_reserve,menu_type,idDepot} بتاريخ قادم
+        ونوع وجبة 1-3 ومطعم رقمي. أي شكل آخر يرفض، فالنقطة لم تعد
+        أوراكل توقيع عاما لأي جسم يحمل كلمة token.
+        """
+        if body == "":
+            return True
+        try:
+            obj = json.loads(body)
+        except Exception:
+            return False
+        if not isinstance(obj, dict):
+            return False
+        keys = set(obj)
+        if keys not in ({"uuid", "wilaya", "residence", "token"},
+                        {"uuid", "wilaya", "residence", "token",
+                         "details"}):
+            return False
+        if not isinstance(obj["uuid"], str) or not INSTALL_ID_RE.fullmatch(
+                obj["uuid"]):
+            return False
+        for k in ("wilaya", "residence"):
+            v = obj[k]
+            if isinstance(v, bool) or not (
+                    (isinstance(v, int) and 0 < v < 10000000)
+                    or (isinstance(v, str) and v.isdigit()
+                        and len(v) <= 7)):
+                return False
+        token = obj["token"]
+        if not isinstance(token, str) or not 20 <= len(token) <= 4096 \
+                or any(ch.isspace() for ch in token):
+            return False
+        if "details" in obj:
+            details = obj["details"]
+            if not isinstance(details, list) or not 1 <= len(details) <= 31:
+                return False
+            tomorrow = (date.today() + timedelta(days=1)).isoformat()
+            for item in details:
+                if not isinstance(item, str) or len(item) > 512:
+                    return False
+                try:
+                    one = json.loads(item)
+                except Exception:
+                    return False
+                if not isinstance(one, dict) or set(one) != {
+                        "date_reserve", "menu_type", "idDepot"}:
+                    return False
+                d = one["date_reserve"]
+                if not isinstance(d, str) or not re.fullmatch(
+                        r"\d{4}-\d{2}-\d{2}", d) or d < tomorrow:
+                    return False
+                if one["menu_type"] not in (1, 2, 3):
+                    return False
+                depot = one["idDepot"]
+                if isinstance(depot, bool) or not (
+                        (isinstance(depot, int) and depot > 0)
+                        or (isinstance(depot, str) and depot.isdigit())):
+                    return False
+        return True
+
     def handle_gs_sign(self, data):
         secret = _env("GS_SECRET", GS_SECRET)
         if not secret:
@@ -1121,18 +1244,74 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(nonce, str) or not NONCE_RE.fullmatch(nonce):
             return self.reply(400, {"ok": False, "error": "bad_nonce"})
         body = data.get("body")
-        # جسم فارغ = طلب GS من نوع GET (المطاعم/حجوزاتي): الأصلي يوقع
-        # ts|nonce|"" حرفيا، ورفضه كان يكسر المطاعم والحجوزات كلها.
-        # جسم غير فارغ لازم يحمل token كيما قبل.
         if not isinstance(body, str) or len(body) > GS_BODY_MAX \
-                or (body and not GS_TOKEN_RE.search(body)):
+                or not self._gs_body_ok(body):
             return self.reply(400, {"ok": False, "error": "bad_body"})
+        # منع إعادة استعمال nonce داخل نافذة القبول
+        now = time.time()
+        with _STATE_LOCK:
+            seen = self._GS_NONCES
+            for k in [k for k, t in seen.items()
+                      if now - t > GS_TS_SKEW * 2]:
+                del seen[k]
+            if nonce in seen:
+                return self.reply(400, {"ok": False,
+                                        "error": "nonce_reused"})
+            seen[nonce] = now
         signature = hmac.new(
             secret.encode("utf-8"),
             f"{ts_text}|{nonce}|{body}".encode("utf-8"),
             hashlib.sha256).hexdigest()
         return self.reply(200, {"ok": True, "signature": signature,
                                 "sig": signature})
+
+    # ------------------------------------------------ هوية المسؤول
+    # هاش رقم تسجيل المسؤول خرج من APK نهائيا (كان قابلا للعكس
+    # بالتعداد من فضاء صغير). الهوية تسجل هنا بهاش مملح PBKDF2
+    # بعد إثبات كلمة مرور المسؤول، والفحص عبر الخادم محدود المعدل
+    # فالتعداد صار عبر الشبكة وبطيئا، لا من ملف التطبيق.
+
+    @staticmethod
+    def _identity_hash(data):
+        h = data.get("identityHash")
+        if isinstance(h, str) and re.fullmatch(r"[0-9a-f]{64}", h):
+            return h
+        return None
+
+    def handle_identity_check(self, data):
+        h = self._identity_hash(data)
+        if h is None:
+            return self.reply(400, {"ok": False, "error": "bad_hash"})
+        conn = db()
+        try:
+            row = conn.execute(
+                "SELECT salt,hash FROM admin_identity WHERE id=1"
+            ).fetchone()
+        finally:
+            conn.close()
+        if not row:
+            return self.reply(200, {"ok": True, "admin": False,
+                                    "registered": False})
+        digest = hashlib.pbkdf2_hmac(
+            "sha256", h.encode(), bytes.fromhex(row["salt"]),
+            50000).hex()
+        return self.reply(200, {
+            "ok": True, "registered": True,
+            "admin": hmac.compare_digest(digest, row["hash"])})
+
+    def handle_identity_register(self, conn, data):
+        h = self._identity_hash(data)
+        if h is None:
+            return self.reply(400, {"ok": False, "error": "bad_hash"})
+        salt = secrets.token_hex(16)
+        digest = hashlib.pbkdf2_hmac(
+            "sha256", h.encode(), bytes.fromhex(salt), 50000).hex()
+        conn.execute("DELETE FROM admin_identity WHERE id=1")
+        conn.execute(
+            "INSERT INTO admin_identity(id,salt,hash,ts) "
+            "VALUES(1,?,?,?)", (salt, digest, int(time.time())))
+        conn.commit()
+        return self.reply(200, {"ok": True, "registered": True})
 
     # ------------------------------------------------------------ معالجات المسؤول
     def handle_claim(self, conn, data, ip):

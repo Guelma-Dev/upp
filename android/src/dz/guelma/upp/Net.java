@@ -183,33 +183,13 @@ public final class Net {
         }
     }
 
-    /** صورة QR من خدمة qrserver كيما التطبيق القديم (بطاقة 220، SETRAM 140). */
+    /** صورة QR تولد محليا (Qr.java): لا uuid يخرج لأي خدمة خارجية. */
     public static byte[] qrBytes(String data) {
         return qrBytes(data, 220);
     }
 
     public static byte[] qrBytes(String data, int size) {
-        try {
-            String url = "https://api.qrserver.com/v1/create-qr-code/?size=" + size
-                    + "x" + size + "&margin=0&data="
-                    + java.net.URLEncoder.encode(data, "UTF-8");
-            HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
-            conn.setConnectTimeout(15000);
-            conn.setReadTimeout(20000);
-            conn.setRequestProperty("User-Agent", UA);
-            int code = conn.getResponseCode();
-            if (code < 200 || code >= 300) { conn.disconnect(); return null; }
-            try (InputStream in = conn.getInputStream();
-                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
-                byte[] buf = new byte[8192];
-                int n;
-                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                conn.disconnect();
-                return out.toByteArray();
-            }
-        } catch (Exception e) {
-            return null;
-        }
+        return Qr.png(data, size);
     }
 
     /**
@@ -218,7 +198,7 @@ public final class Net {
      * حصرا. تحقق أندرويد القياسي يرفض الاتصال (SSLHandshakeException)
      * فتفشل جامعتي كلها رغم صحة المسار والحقول. الحل كيما الأصلي:
      * لهذا الهوست فقط، جرّب التحقق القياسي أولا، وإن فشل بسبب السلسلة
-     * اقبل فقط شهادة صالحة التاريخ تحمل اسم الهوست في SAN أو CN،
+     * اقبل فقط شهادة صالحة التاريخ تحمل اسم الهوست وموقعة بمفتاح وسيط Let's Encrypt مثبت،
      * مع بقاء تحقق اسم الهوست الافتراضي كما هو.
      */
     private static javax.net.ssl.SSLSocketFactory pmsTlsFactory;
@@ -269,6 +249,37 @@ public final class Net {
         return false;
     }
 
+    /**
+     * مفاتيح وسيطات Let's Encrypt الحالية (YR1/YR2/YR3، من
+     * letsencrypt.org/certificates، صالحة حتى 2028-09-02): شهادة
+     * الجامعة *.univ-guelma.dz تصدر منها وتتجدد كل ~90 يوما بمفتاح
+     * ورقة جديد، فتثبيت بصمة الورقة يكسر PMS عند كل تجديد، وتثبيت
+     * الوسيط يبقى صالحا ويمنع الشهادة الذاتية المزيفة معا.
+     */
+    private static final String[][] PMS_INTERMEDIATES = {
+        {"YR1", "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoVi8X2xCYgMXvJxNPKp/oF13UMgmPABB07VCLNDtoXmt9luEZNJSBV10VyT1Pz6LD8Zq1d2gc43WNl1AdRrj4sEnazbOiz0nPpmGBp2hui49oZtDIY6wdKeZAi5BbNU20CH6RSBBMLSQ9cXrH8dxdv4PAJ45ssGML68USE3BsjC2a6cAN9L5CgXVIQi5tfNiTPoFZZ3S0OlXqLmmtdV95udWAb5b6e/F49DiCsH0Y00Ag72BVIb1hzynmKe+X0mERBTtsb3BwmpV9ipeBjMLoR/D9cHxHQCWoi5lTmXwY015J5rGelz1nZjJuxc2kioaX29XJBnhMkP531rSdG5uMwIDAQAB"},
+        {"YR2", "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2dC8cAaaaofOJbqjHq1f3ni/310O5i0EL9S56VimW8rxqcesIegH57JQJxensE5HBwPoEjqAb5tw35tOgLhohfikbreHwHKMKpwEEAlvfPkDz/3jr/8LoOyMpODZDsX9iOoNn+eU+pyaDkyxXLpHkavNCRkBGGp/nTxa/ThlIECtoRioDZFvO6WqabDgLlCXK6GIUbeblIrOKmmYq3orHrt9oMwyTQQIirbL3eh1+L9uW6ZETXEvwfxrXPZFW1KQ/tjyz8XXot04pueZOLXwBF8A9qsoj08a0zaupTfgDK+YNnNXTapDk8I8Xlei+ZaT9axomLy50Wj5TqsmUT1vuQIDAQAB"},
+        {"YR3", "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyUtPkMn62ZvFNJ17oCSoPt562h6MSjfTTrBrx0/TbXHYE4Vro+oIswzKp/VUIpcjyfqiiu644ATP1yt6IMetRD24EGPC4lTZ+J7JkdVBVHWpW/3C/5mLV6N5bt6qKe5OjpfqTi875QSDYZfjKu5fVcVAjO9e1KWLpjSsRjUYwCxoOR9egvd1EJVvCoEaVufH2OQXt3C6r9uG2ykRYrG+0vxzwPeu6VuqwDvwxRSm4t+TXxyhBtIyBqsbbG2Gyvv9KntteO6faFDv0jXLmk/aaCxVipnGPdFEdIVysvqokeir+/3uYAivwRpIy1zNQH19QkQ8DoiDz7CvkSTiI9NIpQIDAQAB"},
+    };
+
+    /** الورقة موقعة بمفتاح الوسيط المثبت الذي يدعيه مصدرها؟ */
+    private static boolean signedByPinnedIntermediate(
+            java.security.cert.X509Certificate leaf) {
+        try {
+            String issuer = leaf.getIssuerX500Principal().getName();
+            for (String[] pin : PMS_INTERMEDIATES) {
+                if (!issuer.contains("CN=" + pin[0])) continue;
+                java.security.PublicKey key = java.security.KeyFactory
+                        .getInstance("RSA").generatePublic(
+                                new java.security.spec.X509EncodedKeySpec(
+                                        Base64.decode(pin[1], Base64.NO_WRAP)));
+                leaf.verify(key);
+                return true;
+            }
+        } catch (Exception ignored) { }
+        return false;
+    }
+
     private static void relaxPmsTls(HttpURLConnection conn, String url) {
         try {
             java.net.URL u = new URL(url);
@@ -289,16 +300,18 @@ public final class Net {
                             throws java.security.cert.CertificateException {
                         try { def.checkServerTrusted(c, a); }
                         catch (java.security.cert.CertificateException e) {
-                            // سلسلة ناقصة من سيرفر الجامعة: نقبل لهذا
-                            // الهوست فقط وبشرطين معا: شهادة صالحة التاريخ
-                            // وتحمل اسم vp.univ-guelma.dz أو نطاقه الشامل
-                            // *.univ-guelma.dz في SAN أو CN.
-                            // غير ذلك يرفض، واسم الهوست يتحقق منه أيضا
-                            // الـHostnameVerifier الافتراضي.
+                            // سلسلة الجامعة ناقصة (الوسيط غائب): لا نقبل
+                            // أي شهادة باسم الجامعة بعد اليوم. نقبل فقط
+                            // ورقة صالحة التاريخ، تحمل اسم الهوست، وموقعة
+                            // فعلا بمفتاح وسيط Let's Encrypt مثبت داخل
+                            // التطبيق (YR1/YR2/YR3، صالحة حتى 2028).
+                            // شهادة ذاتية باسم الجامعة ترفض لأن توقيعها
+                            // لا يتحقق بأي مفتاح مثبت.
                             if (c == null || c.length == 0) throw e;
                             c[0].checkValidity();
                             if (!certNamesHost(c[0], "vp.univ-guelma.dz"))
                                 throw e;
+                            if (!signedByPinnedIntermediate(c[0])) throw e;
                         }
                     }
                     public java.security.cert.X509Certificate[] getAcceptedIssuers() {

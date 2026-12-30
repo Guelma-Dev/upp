@@ -11,8 +11,9 @@ import java.security.SecureRandom;
 
 /**
  * قسم المسؤول: يظهر لحساب المسؤول فقط، وكلمة مروره تحدد أول مرة
- * وتخزن بهاش مملح في الجهاز. رقم التسجيل لا يكتب صريحا في الكود:
- * المقارنة بهاش SHA-256 مملح بمجال خاص بالتطبيق.
+ * وتخزن بهاش مملح في الجهاز. هاش رقم التسجيل خرج من APK نهائيا
+ * (كان قابلا للعكس بالتعداد): الهوية تتحقق عبر خادم المسؤول
+ * (هاش مملح عنده، فحص محدود المعدل) والنتيجة تخزن مشفرة هنا.
  * بعد أول دخول/تحديد صحيح تحفظ الجلسة مشفرة AES-GCM بمفتاح
  * Android Keystore وتستعاد تلقائيا، فلا تطلب الكلمة كل مرة.
  * زر «قفل قسم المسؤول» والخروج من الحساب يمسحان الجلسة المحفوظة.
@@ -20,9 +21,6 @@ import java.security.SecureRandom;
  * قسم المسؤول لا ينشر في أي سطح عام (قانون محمد).
  */
 final class Admin {
-    // SHA-256("upp-admin-v1:" + رقم تسجيل المسؤول) — الرقم نفسه غير موجود هنا
-    private static final String ADMIN_HASH =
-            "4b334f2b5290291fc2b66e836b70cec90a5d7614dcd377f2ac0b2b6cb940e5f2";
     private static final String SESSION_ALIAS = "upp_admin_session";
     private static final String THROTTLE = "pw";
 
@@ -32,23 +30,74 @@ final class Admin {
         return c.getSharedPreferences("upp_admin", Context.MODE_PRIVATE);
     }
 
-    /** الحساب الحالي هو المسؤول؟ يفحص رقم التسجيل من البطاقة أو خزنة الدخول. */
-    static boolean isAdmin(Context c) {
+    /** بصمة حساب الحالي للمقارنة الخادمية، أو "" إن لا رقم معروف. */
+    static String identityHash(Context c) {
         JSONArray cards = Identity.cardsCached(c);
         for (int i = 0; i < cards.length(); i++) {
             JSONObject card = cards.optJSONObject(i);
-            if (card != null && matches(Store.pick(card, "numeroInscription")))
-                return true;
+            if (card != null) {
+                String h = hashReg(Store.pick(card, "numeroInscription"));
+                if (!h.isEmpty()) return h;
+            }
         }
         String[] vault = Session.readVault(c);
-        return vault != null && matches(vault[0]);
+        return vault == null ? "" : hashReg(vault[0]);
     }
 
-    private static boolean matches(String reg) {
-        if (reg == null) return false;
+    private static String hashReg(String reg) {
+        if (reg == null) return "";
         String digits = reg.replaceAll("\\D", "");
-        return !digits.isEmpty()
-                && ADMIN_HASH.equals(Crypto.sha256Hex("upp-admin-v1:" + digits));
+        return digits.isEmpty() ? ""
+                : Crypto.sha256Hex("upp-admin-v1:" + digits);
+    }
+
+    /**
+     * الحساب الحالي هو المسؤول؟ من نتيجة فحص خادمي سابقة مخزنة
+     * مشفرة بمفتاح Keystore ومربوطة ببصمة هذا الحساب بالذات،
+     * فتبديل الحساب على نفس الهاتف لا يورث الصلاحية.
+     */
+    static boolean isAdmin(Context c) {
+        String h = identityHash(c);
+        if (h.isEmpty()) return false;
+        String enc = prefs(c).getString("identity_enc", null);
+        return h.equals(Crypto.decrypt(SESSION_ALIAS, enc));
+    }
+
+    /** تثبيت نتيجة الفحص الخادمي محليا مشفرة. */
+    static void cacheIdentity(Context c, boolean admin) {
+        if (admin) {
+            String enc = Crypto.encrypt(SESSION_ALIAS, identityHash(c));
+            if (enc != null)
+                prefs(c).edit().putString("identity_enc", enc).apply();
+        } else {
+            prefs(c).edit().remove("identity_enc").apply();
+        }
+    }
+
+    /**
+     * فحص الهوية عند الخادم وتحديث المخزن. إن لم تسجل الهوية بعد
+     * وجلسة المسؤول مفتوحة (ترحيل من نسخة فيها الهاش)، تسجل تلقائيا
+     * بكلمة مرور المسؤول المثبتة خادميا، بلا أي خطوة من محمد.
+     */
+    static void refreshIdentityAsync(Context c, Runnable done) {
+        final Context app = c.getApplicationContext();
+        if (identityHash(app).isEmpty()) return;
+        Stats.checkAdminIdentity(app, (r, err) -> {
+            if (err == null && r != null) {
+                if (r.optBoolean("admin", false)) {
+                    cacheIdentity(app, true);
+                } else if (r.optBoolean("registered", false)) {
+                    cacheIdentity(app, false);
+                } else if (unlocked()) {
+                    Stats.registerAdminIdentity(app, (r2, err2) -> {
+                        if (err2 == null) cacheIdentity(app, true);
+                        if (done != null) done.run();
+                    });
+                    return;
+                }
+            }
+            if (done != null) done.run();
+        });
     }
 
     static boolean passwordSet(Context c) {
@@ -63,8 +112,8 @@ final class Admin {
     /** تحديد كلمة مرور المسؤول أول مرة أو تغييرها: 6 أحرف فأكثر. */
     static boolean setPassword(Context c, String password) {
         if (password == null || password.length() < 6) return false;
-        // أول تحديد لحساب المسؤول فقط؛ التغيير من جلسة مفتوحة أصلا
-        if (!isAdmin(c) && sessionPassword == null) return false;
+        // التحديد الأول يثبت خادميا بالمطالبة بعدها مباشرة؛ كلمة
+        // خاطئة لا تسجل هوية ولا تفتح أرقاما (claimThenFill).
         byte[] salt = new byte[16];
         new SecureRandom().nextBytes(salt);
         prefs(c).edit()
@@ -79,7 +128,6 @@ final class Admin {
 
     static boolean unlock(Context c, String password) {
         if (password == null) return false;
-        if (!isAdmin(c)) return false;
         if (lockRemainingMs(c) > 0) return false;
         boolean ok = verify(c, password);
         if (ok) {
@@ -94,12 +142,11 @@ final class Admin {
 
     /**
      * استعادة الجلسة المحفوظة المشفرة عند إنشاء الشاشة الرئيسية
-     * وفتح قسم المسؤول. لا تستعاد إلا لحساب المسؤول، وتتحقق من
+     * وفتح قسم المسؤول. تتحقق من
      * الكلمة المستعادة ضد الهاش قبل قبولها.
      */
     static boolean restore(Context c) {
-        if (sessionPassword != null) return isAdmin(c);
-        if (!isAdmin(c)) return false;
+        if (sessionPassword != null) return true;
         String enc = prefs(c).getString("session_enc", null);
         if (enc == null) return false;
         String password = Crypto.decrypt(SESSION_ALIAS, enc);
