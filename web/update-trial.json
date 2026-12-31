@@ -1,9 +1,9 @@
 {
-  "versionCode": 66,
-  "versionName": "0.9.45",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.45-2a31972c.apk",
-  "size": 2913963,
-  "sha256": "2a31972c8eef45bfe594d2b450119f915255cffc406d21d6732832101d64e0a0",
+  "versionCode": 68,
+  "versionName": "0.9.47",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.47-e6d4abf6.apk",
+  "size": 2918059,
+  "sha256": "e6d4abf618a28e5be5f5a167d14bc6629803060cc18135d391c5449e24bf4f30",
   "mandatory": false,
-  "notes": "هوية مرسل الدعم محجوبة، لا تكشف إلا بكلمة مرور المسؤول عند الحاجة"
+  "notes": "إصلاح كشف هوية الدعم"
 }
