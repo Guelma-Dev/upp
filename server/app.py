@@ -4,7 +4,7 @@
 على نمط خادم وجبات الجامعة: التطبيق لا يعتمد عليه في الأساسيات.
 الإحصائيات مجهولة (معرف تثبيت عشوائي ونسخة وولاية، ولا تحسب إلا
 بعد دخول ناجح بولاية معروفة). هوية مرسل الدعم (اسم/رقم تسجيل/
-ولاية) ترفق دائما مع رسالته بتنبيه واضح للمرسل، لكنها محجوبة:
+ولاية/إقامة) ترفق دائما مع رسالته بتنبيه واضح للمرسل، لكنها محجوبة:
 لا تظهر في قائمة المسؤول ولا في أي نقطة عامة، ولا تكشف إلا
 للمسؤول وحده بعد إعادة إدخال كلمة مروره عند الحاجة أو الإساءة،
 وكل كشف يسجل في support_reveals. بلا كلمة سر للطالب أبدا.
@@ -105,7 +105,8 @@ SCHEMA = """
         id {serial}, install_id TEXT, text TEXT, ts BIGINT,
         is_read INTEGER DEFAULT 0, thread_hash TEXT, client_id TEXT,
         version TEXT, sender_name TEXT, sender_reg TEXT,
-        sender_wilaya TEXT, sender_install_hash TEXT);
+        sender_wilaya TEXT, sender_residence TEXT,
+        sender_install_hash TEXT);
     CREATE TABLE IF NOT EXISTS support_blocks(
         block_key TEXT PRIMARY KEY, ts BIGINT);
     CREATE TABLE IF NOT EXISTS support_reveals(
@@ -245,6 +246,7 @@ class Conn:
                              ("sender_name", "TEXT"),
                              ("sender_reg", "TEXT"),
                              ("sender_wilaya", "TEXT"),
+                             ("sender_residence", "TEXT"),
                              ("sender_install_hash", "TEXT")):
                 self.cur.execute(
                     f"ALTER TABLE support ADD COLUMN IF NOT EXISTS "
@@ -296,6 +298,7 @@ class Conn:
                              ("sender_name", "TEXT"),
                              ("sender_reg", "TEXT"),
                              ("sender_wilaya", "TEXT"),
+                             ("sender_residence", "TEXT"),
                              ("sender_install_hash", "TEXT")):
                 if col not in cols:
                     self.raw.execute(
@@ -623,7 +626,8 @@ class Handler(BaseHTTPRequestHandler):
                                         "risksFix": True, "statsFix": True,
                                         "installAfterLogin": True,
                                         "supportIdentity": True,
-                                        "supportIdentityReveal": True})
+                                        "supportIdentityReveal": True,
+                                        "supportIdentityResidence": True})
         if path in POST_PATHS:
             return self.reply_method_not_allowed("POST")
         if self.is_admin_path(path):
@@ -939,9 +943,14 @@ class Handler(BaseHTTPRequestHandler):
         # الهوية ترفق دائما (بتنبيه واضح للمرسل) لكنها محجوبة عن
         # القائمة. هاش معرف التثبيت يخزن متى وصل حتى يقدر المسؤول
         # حظر المسيء بجهازه ولو غابت حقول الاسم/الرقم/الولاية.
+        residence = data.get("senderResidence")
+        if not isinstance(residence, str) \
+                or CONTROL_RE.search(residence):
+            residence = ""
+        residence = " ".join(residence.split())[:80]
         install_hash = (hashlib.sha256(install_id.encode()).hexdigest()
                         if install_id else "")
-        return name, reg, wilaya, install_hash
+        return name, reg, wilaya, install_hash, residence
 
     @staticmethod
     def _block_keys(reg, install_hash):
@@ -1001,11 +1010,13 @@ class Handler(BaseHTTPRequestHandler):
                 cur = conn.execute(
                     "INSERT INTO support(install_id,text,ts,is_read,"
                     "thread_hash,client_id,version,sender_name,"
-                    "sender_reg,sender_wilaya,sender_install_hash) "
-                    "VALUES(?,?,?,0,?,?,?,?,?,?,?)"
+                    "sender_reg,sender_wilaya,sender_install_hash,"
+                    "sender_residence) "
+                    "VALUES(?,?,?,0,?,?,?,?,?,?,?,?)"
                     + returning,
                     ("", text, int(time.time()), thread_hash, client_id,
-                     version, sender[0], sender[1], sender[2], sender[3]))
+                     version, sender[0], sender[1], sender[2], sender[3],
+                     sender[4]))
                 row_id = cur.fetchone()["id"] if conn.pg else cur.lastrowid
                 conn.commit()
             except Exception:
@@ -1030,7 +1041,8 @@ class Handler(BaseHTTPRequestHandler):
             return None
         row = conn.execute(
             "SELECT id,text,ts,thread_hash,sender_name,sender_reg,"
-            "sender_wilaya,sender_install_hash FROM support WHERE id=?",
+            "sender_wilaya,sender_residence,sender_install_hash "
+            "FROM support WHERE id=?",
             (support_id,)).fetchone()
         if not row or not row["thread_hash"]:
             return None
@@ -1108,17 +1120,20 @@ class Handler(BaseHTTPRequestHandler):
                     "INSERT INTO support_replies(support_id,sender,text,ts,"
                     "client_id) VALUES(?,'student',?,?,?)",
                     (row["id"], text, int(time.time()), client_id))
-                if sender[0] or sender[1] or sender[2] or sender[3]:
+                if sender[0] or sender[1] or sender[2] or sender[3] \
+                        or sender[4]:
                     # دمج لا مسح: حقل فارغ في المتابعة لا يمحو هوية
                     # معروفة، ومحادثة قديمة مجهولة تكتسب هويتها هنا.
                     conn.execute(
                         "UPDATE support SET is_read=0,sender_name=?,"
                         "sender_reg=?,sender_wilaya=?,"
-                        "sender_install_hash=? WHERE id=?",
+                        "sender_install_hash=?,sender_residence=? "
+                        "WHERE id=?",
                         (sender[0] or row["sender_name"] or "",
                          sender[1] or row["sender_reg"] or "",
                          sender[2] or row["sender_wilaya"] or "",
                          sender[3] or row["sender_install_hash"] or "",
+                         sender[4] or row["sender_residence"] or "",
                          row["id"]))
                 else:
                     conn.execute(
@@ -1151,7 +1166,8 @@ class Handler(BaseHTTPRequestHandler):
         ).fetchone()["n"]
         rows = conn.execute(
             "SELECT id,text,ts,is_read,thread_hash,version,sender_name,"
-            "sender_reg,sender_wilaya,sender_install_hash FROM support "
+            "sender_reg,sender_wilaya,sender_residence,"
+            "sender_install_hash FROM support "
             "ORDER BY id DESC LIMIT ? OFFSET ?",
             (limit, offset)).fetchall()
         replies = self._replies_for(conn, [r["id"] for r in rows])
@@ -1169,8 +1185,10 @@ class Handler(BaseHTTPRequestHandler):
             # الهوية محجوبة خادميا: القائمة لا تحملها أصلا، فقط
             # وجودها وعدد مرات كشفها. الكشف بنقطة مقفلة ومسجل.
             "senderName": "", "senderReg": "", "senderWilaya": "",
+            "senderResidence": "",
             "hasIdentity": bool(r["sender_name"] or r["sender_reg"]
-                                or r["sender_wilaya"]),
+                                or r["sender_wilaya"]
+                                or r["sender_residence"]),
             "canBlock": bool(r["sender_reg"]
                              or r["sender_install_hash"]),
             "revealCount": reveals.get(r["id"], (0, 0))[0],
@@ -1251,7 +1269,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(401, {"ok": False, "error": "reveal_auth"})
         auth_success(ip)
         row = conn.execute(
-            "SELECT sender_name,sender_reg,sender_wilaya FROM support "
+            "SELECT sender_name,sender_reg,sender_wilaya,"
+            "sender_residence FROM support "
             "WHERE id=?", (support_id,)).fetchone()
         if row is None:
             return self.reply(404, {"ok": False, "error": "not_found"})
@@ -1265,10 +1284,12 @@ class Handler(BaseHTTPRequestHandler):
         return self.reply(200, {
             "ok": True,
             "hasIdentity": bool(row["sender_name"] or row["sender_reg"]
-                                or row["sender_wilaya"]),
+                                or row["sender_wilaya"]
+                                or row["sender_residence"]),
             "senderName": row["sender_name"] or "",
             "senderReg": row["sender_reg"] or "",
             "senderWilaya": row["sender_wilaya"] or "",
+            "senderResidence": row["sender_residence"] or "",
             "revealCount": count})
 
     def handle_admin_support_block(self, conn, data):

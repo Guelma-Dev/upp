@@ -3734,7 +3734,7 @@ public class MainActivity extends Activity {
                 "بياناتك الجامعية تجلب من خوادم الوزارة وجامعتك مباشرة إلى هاتفك.",
                 "كلمة السر لا تخزن إلا في خزنة هاتفك إن فعلت تذكرني، ولا ترسل لأي خادم آخر.",
                 "إحصائيات الاستعمال مجهولة: نسخة التطبيق والولاية فقط، بلا اسم ولا رقم تسجيل.",
-                "رسالة الدعم: تصل للمسؤول بلا اسم ظاهر، لكن اسمك ورقم تسجيلك وولايتك ترفق محجوبة عند الخادم، ولا يكشفها المسؤول إلا عند الحاجة أو الإساءة وبعد إعادة إدخال كلمة مروره، ويسجل كل كشف.",
+                "رسالة الدعم: تصل للمسؤول بلا اسم ظاهر، لكن اسمك ورقم تسجيلك وولايتك وإقامتك ترفق محجوبة عند الخادم، ولا يكشفها المسؤول إلا عند الحاجة أو الإساءة وبعد إعادة إدخال كلمة مروره، ويسجل كل كشف.",
                 "إشعارات التطبيق تصل عبر Firebase بموضوع عام، بلا بيانات شخصية.",
         };
         for (int i = 0; i < lines.length; i++) {
@@ -7603,9 +7603,6 @@ public class MainActivity extends Activity {
         LinearLayout card = whiteCard();
         card.setPadding(Ui.dp(this, 16), Ui.dp(this, 12),
                 Ui.dp(this, 16), Ui.dp(this, 12));
-        card.addView(Ui.text(this,
-                "المرسل يظهر مجهولا: هويته محجوبة عند الخادم، ولا تكشفها إلا عند الحاجة أو الإساءة بإعادة إدخال كلمة مرورك، وكل كشف يسجل. الرد يوصل صاحب الرسالة في قسم الدعم عنده.",
-                12, Ui.med(this), Ui.MUTED));
         LinearLayout bulk = new LinearLayout(this);
         bulk.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams bulkP = new LinearLayout.LayoutParams(
@@ -7806,28 +7803,36 @@ public class MainActivity extends Activity {
                         String reg = r.optString("senderReg", "").trim();
                         String wilaya = r.optString("senderWilaya", "")
                                 .trim();
+                        String residence = r.optString(
+                                "senderResidence", "").trim();
                         if (!name.isEmpty()) {
                             senderTitle.setText(name);
                             senderTitle.setTextColor(Ui.INK);
                         }
+                        // الاسم صريح في سطر الهوية أيضا، لا عنوانا
+                        // صغيرا فقط (شكوى كشف 0.9.46).
                         StringBuilder who = new StringBuilder();
-                        if (!reg.isEmpty())
+                        if (!name.isEmpty())
+                            who.append("الاسم ").append(name);
+                        if (!reg.isEmpty()) {
+                            if (who.length() > 0) who.append(" · ");
                             who.append("رقم التسجيل ").append(reg);
+                        }
                         if (!wilaya.isEmpty()) {
                             if (who.length() > 0) who.append(" · ");
                             who.append("الولاية ").append(wilaya);
+                        }
+                        if (!residence.isEmpty()) {
+                            if (who.length() > 0) who.append(" · ");
+                            who.append("الإقامة ").append(residence);
                         }
                         if (who.length() == 0)
                             who.append("لا حقول هوية مخزنة");
                         who.append(" · كشفت ")
                                 .append(r.optLong("revealCount", 1))
-                                .append(" مرة، والكشف مسجل");
+                                .append(" مرة");
                         whoView.setText(who.toString());
                         revealRow.removeAllViews();
-                        revealRow.addView(Ui.text(this,
-                                "الهوية مكشوفة في هذه الشاشة فقط، "
-                                        + "وتحجب من جديد عند تحديث القائمة.",
-                                11.5f, Ui.med(this), Ui.FAINT));
                     });
                 });
             });
@@ -8008,17 +8013,6 @@ public class MainActivity extends Activity {
         box.addView(input, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
-        // تنبيه واضح قبل الإرسال: الرسالة تظهر مجهولة للمسؤول،
-        // لكن الهوية ترفق دائما محجوبة عند الخادم ولا تكشف إلا
-        // عند الحاجة أو الإساءة بكلمة مرور المسؤول ويسجل الكشف.
-        TextView idNote = Ui.text(this,
-                "تصل رسالتك للمسؤول بلا اسم ظاهر، لكن اسمك ورقم تسجيلك وولايتك ترفق محجوبة عند الخادم. لا يكشفها المسؤول إلا عند الحاجة أو الإساءة، وبعد إعادة إدخال كلمة مروره، ويسجل كل كشف.",
-                12, Ui.med(this), Ui.FAINT);
-        LinearLayout.LayoutParams idNoteP = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        idNoteP.topMargin = Ui.dp(this, 12);
-        box.addView(idNote, idNoteP);
         TextView save = adminButton("إرسال الرسالة");
         save.setOnClickListener(v -> {
             String text = input.getText().toString().trim();
@@ -8135,15 +8129,6 @@ public class MainActivity extends Activity {
                     waitP.topMargin = Ui.dp(this, 8);
                     item.addView(wait, waitP);
                 }
-                TextView followNote = Ui.text(this,
-                        "متابعتك تظهر مجهولة، وهويتك ترفق محجوبة عند الخادم ولا تكشف إلا عند الحاجة أو الإساءة بكلمة مرور المسؤول، ويسجل كل كشف.",
-                        11.5f, Ui.med(this), Ui.FAINT);
-                LinearLayout.LayoutParams followNoteP =
-                        new LinearLayout.LayoutParams(
-                                LinearLayout.LayoutParams.WRAP_CONTENT,
-                                LinearLayout.LayoutParams.WRAP_CONTENT);
-                followNoteP.topMargin = Ui.dp(this, 10);
-                item.addView(followNote, followNoteP);
                 EditText follow = adminTextField("اكتب متابعة", 2);
                 LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,

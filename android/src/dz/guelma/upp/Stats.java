@@ -278,9 +278,9 @@ final class Stats {
      * واضح للمرسل في شاشة الدعم: تصل محجوبة عند الخادم، لا تظهر
      * في قائمة المسؤول، ولا يكشفها إلا بإعادة إدخال كلمة مروره
      * عند الحاجة أو الإساءة ويسجل الكشف. الاسم ورقم التسجيل
-     * والولاية ومعرف التثبيت (لحظر المسيء). لا كلمة سر أبدا،
-     * ولا ترسل في الإحصائيات.
-     * يرجع عدد حقول الهوية المعروفة (0-3).
+     * والولاية والإقامة ومعرف التثبيت (لحظر المسيء). لا كلمة سر
+     * أبدا، ولا ترسل في الإحصائيات.
+     * يرجع عدد حقول الهوية المعروفة (0-4).
      */
     private static int putSupportIdentity(Context c, JSONObject b)
             throws Exception {
@@ -318,6 +318,30 @@ final class Stats {
                         "idWilaya", "wilaya", "idWillaya", "codeWilaya"));
         }
         if (!wilaya.isEmpty()) { b.put("senderWilaya", wilaya); known++; }
+        if (!b.has("senderName")) {
+            // آخر بديل للاسم: ملف PMS المحفوظ لنفس الحساب (NomAr).
+            // عطل 0.9.46: الاسم وحده كان بلا بديل مستقل عن كاش
+            // الهوية/البطاقات، فكشف الرقم والولاية بلا اسم.
+            JSONObject pms = Campus.pmsObj(c, "api_student_profile");
+            JSONObject data = pms.optJSONObject("data");
+            if (data != null) pms = data;
+            String pmsName = Store.pick(pms, "NomAr", "Nom", "nameAr")
+                    .replaceAll("[\\p{Cc}]", " ").trim();
+            if (!pmsName.isEmpty() && !pmsName.matches("\\d{4,20}")) {
+                if (pmsName.length() > 80)
+                    pmsName = pmsName.substring(0, 80).trim();
+                b.put("senderName", pmsName);
+                known++;
+            }
+        }
+        String residence = Services.residenceName(Services.residence(c))
+                .replaceAll("[\\p{Cc}]", " ").trim();
+        if (residence.length() > 80)
+            residence = residence.substring(0, 80).trim();
+        if (!residence.isEmpty()) {
+            b.put("senderResidence", residence);
+            known++;
+        }
         b.put("installId", installId(c));
         return known;
     }
@@ -329,19 +353,31 @@ final class Stats {
      */
     private static void putIdentityFresh(Context c, JSONObject b)
             throws Exception {
-        if (putSupportIdentity(c, b) >= 3) return;
-        try {
-            if (!Session.valid(c) && Session.hasAccount(c)) Net.relogin(c);
-            Identity.refresh(c);
-            if (normalizeWilaya(Meals.wilaya(c)).isEmpty()) {
-                String dia = Identity.dia(c);
-                if (!dia.isEmpty())
-                    Store.fetch(c, "wilaya", "/wilayaInscription/" + dia,
-                            dia, false);
-            }
-        } catch (Exception ignored) { }
-        // إعادة البناء بالكاش المحدث (المفاتيح نفسها تكتب فوقها)
-        putSupportIdentity(c, b);
+        if (putSupportIdentity(c, b) >= 4) return;
+        // جولتان: جلب واحد فاشل (توكن منتهٍ/شبكة) كان يفقد الاسم
+        // نهائيا من تلك الرسالة بينما الرقم من الخزنة والولاية من
+        // كاش الوجبات يصلان (عطل كشف 0.9.46).
+        for (int round = 0; round < 2; round++) {
+            try {
+                if (!Session.valid(c) && Session.hasAccount(c))
+                    Net.relogin(c);
+                Identity.refresh(c);
+                String uuid = Session.uuid(c);
+                if (!b.has("senderResidence") && !uuid.isEmpty())
+                    Store.fetchAcad(c, "hebergement",
+                            "/bac/" + uuid + "/demandesHebregement", null);
+                if (normalizeWilaya(Meals.wilaya(c)).isEmpty()) {
+                    String dia = Identity.dia(c);
+                    if (!dia.isEmpty())
+                        Store.fetch(c, "wilaya",
+                                "/wilayaInscription/" + dia, dia, false);
+                }
+            } catch (Exception ignored) { }
+            // إعادة البناء بالكاش المحدث (المفاتيح نفسها تكتب فوقها)
+            if (putSupportIdentity(c, b) >= 4) return;
+            if (b.has("senderName") && b.has("senderReg")
+                    && b.has("senderWilaya")) return;
+        }
     }
 
     /**

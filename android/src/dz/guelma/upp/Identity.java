@@ -65,15 +65,73 @@ public final class Identity {
         return out;
     }
 
-    /** الاسم العربي الكامل من الهوية أو البطاقة، وإلا اسم الدخول. */
+    /**
+     * مسح مفاتيح كائن بحثا عن حقل اسم: أي مفتاح فيه مقطع اللقب أو
+     * الاسم مع عربي/لاتيني، مهما كانت تسمية الوزارة الدقيقة
+     * (nomArabe/individuNomArabe/llNomArabe...). العربي أولا.
+     */
+    private static String scanName(JSONObject o, String part) {
+        if (o == null) return "";
+        String latin = "";
+        JSONArray keys = o.names();
+        if (keys == null) return "";
+        for (int i = 0; i < keys.length(); i++) {
+            String k = keys.optString(i);
+            String low = k.toLowerCase(java.util.Locale.US);
+            // prenom فيه مقطع nom: اللقب لا يأخذ حقل الاسم أبدا
+            if (!low.contains(part) || low.contains("lieu")
+                    || low.contains("naissance")
+                    || low.contains("etab") || low.contains("domaine")
+                    || low.contains("filiere") || low.contains("resid")
+                    || low.contains("wilaya") || low.contains("commune")
+                    || low.contains("niveau") || low.contains("special")
+                    || ("nom".equals(part) && low.contains("prenom")))
+                continue;
+            Object v = o.opt(k);
+            if (!(v instanceof String)) continue;
+            String s = ((String) v).trim();
+            if (s.isEmpty() || "null".equals(s)) continue;
+            if (low.contains("arab") || low.endsWith("ar")) return s;
+            if (latin.isEmpty()) latin = s;
+        }
+        return latin;
+    }
+
+    private static String namePart(JSONObject o, String part,
+                                   String... keys) {
+        String s = Store.pick(o, keys);
+        return s.isEmpty() ? scanName(o, part) : s;
+    }
+
+    /** الاسم العربي الكامل من الهوية أو أي بطاقة، وإلا اسم الدخول. */
     public static String fullNameAr(Context c) {
         JSONObject me = meCached(c);
-        String nom = Store.pick(me, "nomArabe", "nomAr", "nom", "individuNomArabe", "nomLatin", "individuNomLatin");
-        String prenom = Store.pick(me, "prenomArabe", "prenomAr", "prenom", "individuPrenomArabe", "prenomLatin", "individuPrenomLatin");
+        String nom = namePart(me, "nom", "nomArabe", "nomAr", "nom",
+                "individuNomArabe", "nomLatin", "individuNomLatin");
+        String prenom = namePart(me, "prenom", "prenomArabe", "prenomAr",
+                "prenom", "individuPrenomArabe", "prenomLatin",
+                "individuPrenomLatin");
+        // رد individu قد يأتي مغلفا في كائن داخلي
         if (nom.isEmpty() || prenom.isEmpty()) {
-            JSONObject card = currentCard(c);
-            if (nom.isEmpty()) nom = Store.pick(card, "individuNomArabe", "individuNomLatin");
-            if (prenom.isEmpty()) prenom = Store.pick(card, "individuPrenomArabe", "individuPrenomLatin");
+            JSONArray keys = me.names();
+            for (int i = 0; keys != null && i < keys.length(); i++) {
+                JSONObject inner = me.optJSONObject(keys.optString(i));
+                if (inner == null) continue;
+                if (nom.isEmpty()) nom = scanName(inner, "nom");
+                if (prenom.isEmpty()) prenom = scanName(inner, "prenom");
+            }
+        }
+        // كل البطاقات لا الحالية فقط: بطاقة سنة سابقة تحمل الاسم نفسه
+        // إن نقصت الحالية حقوله (عطل كشف هوية الدعم 0.9.46).
+        JSONArray cards = cardsCached(c);
+        for (int i = 0; i < cards.length()
+                && (nom.isEmpty() || prenom.isEmpty()); i++) {
+            JSONObject card = cards.optJSONObject(i);
+            if (card == null) continue;
+            if (nom.isEmpty()) nom = namePart(card, "nom",
+                    "individuNomArabe", "individuNomLatin");
+            if (prenom.isEmpty()) prenom = namePart(card, "prenom",
+                    "individuPrenomArabe", "individuPrenomLatin");
         }
         String full = (prenom + " " + nom).trim();
         if (!full.isEmpty()) return full;
@@ -82,8 +140,10 @@ public final class Identity {
     }
 
     public static String firstNameAr(Context c) {
-        String p = Store.pick(meCached(c), "prenomArabe", "prenomAr", "prenom", "individuPrenomArabe");
-        if (p.isEmpty()) p = Store.pick(currentCard(c), "individuPrenomArabe");
+        String p = namePart(meCached(c), "prenom", "prenomArabe",
+                "prenomAr", "prenom", "individuPrenomArabe");
+        if (p.isEmpty()) p = namePart(currentCard(c), "prenom",
+                "individuPrenomArabe");
         if (!p.isEmpty()) return p;
         String full = fullNameAr(c);
         int sp = full.indexOf(' ');
