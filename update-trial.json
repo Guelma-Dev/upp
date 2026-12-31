@@ -1,9 +1,9 @@
 {
-  "versionCode": 64,
-  "versionName": "0.9.43",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.43-f3e2e47d.apk",
+  "versionCode": 65,
+  "versionName": "0.9.44",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.44-68de8ed0.apk",
   "size": 2913963,
-  "sha256": "f3e2e47d678040fe31a4dff7a1e25d7f7bbce68cb18e184f5a04cfc2e3aa582e",
+  "sha256": "68de8ed0835bc04302cdd887581d0342253078777be47b41913e36b4d11a50fd",
   "mandatory": false,
-  "notes": "وجبات الجامعة داخل بوابة الطالب: حجز تلقائي واختيار مطعم ووجبات وأيام"
+  "notes": "إصلاح عدّ التثبيتات بعد تسجيل الدخول، وهوية مرسل الدعم للمسؤول بموافقة الطالب"
 }

@@ -1,9 +1,9 @@
 {
-  "versionCode": 63,
-  "versionName": "0.9.42",
-  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.42-afea3b35.apk",
-  "size": 2901675,
-  "sha256": "afea3b35339221444ccc483d452710e9677fa879ea9be2b0ebec9383695b7f9c",
+  "versionCode": 65,
+  "versionName": "0.9.44",
+  "apkUrl": "https://guelma-dev.github.io/upp/upp-0.9.44-68de8ed0.apk",
+  "size": 2913963,
+  "sha256": "68de8ed0835bc04302cdd887581d0342253078777be47b41913e36b4d11a50fd",
   "mandatory": false,
-  "notes": "بحث سكريبد أسرع: إيقاظ مبكر لخادم البحث"
+  "notes": "إصلاح عدّ التثبيتات بعد تسجيل الدخول، وهوية مرسل الدعم للمسؤول بموافقة الطالب"
 }
