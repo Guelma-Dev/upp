@@ -4,9 +4,10 @@
 على نمط خادم وجبات الجامعة: التطبيق لا يعتمد عليه في الأساسيات.
 الإحصائيات مجهولة (معرف تثبيت عشوائي ونسخة وولاية، ولا تحسب إلا
 بعد دخول ناجح بولاية معروفة). هوية مرسل الدعم (اسم/رقم تسجيل/
-ولاية) لا تصل إلا بموافقة الطالب الظاهرة في شاشة الدعم، وتخزن
-مع رسالته وتظهر للمسؤول وحده في نقاط المسؤول المحمية، أبدا في
-نقطة عامة، وبلا كلمة سر.
+ولاية) ترفق دائما مع رسالته بتنبيه واضح للمرسل، لكنها محجوبة:
+لا تظهر في قائمة المسؤول ولا في أي نقطة عامة، ولا تكشف إلا
+للمسؤول وحده بعد إعادة إدخال كلمة مروره عند الحاجة أو الإساءة،
+وكل كشف يسجل في support_reveals. بلا كلمة سر للطالب أبدا.
 
 التشغيل: ADMIN_PASSWORD=... python3 app.py  (المنفذ من PORT، افتراضي 8080)
 النشر: Render خدمة ويب بايثون. البيانات في Neon Postgres عبر
@@ -86,6 +87,7 @@ POST_PATHS = {"/api/events", "/api/support", "/api/support/replies",
               "/api/admin/support/reply", "/api/admin/support/read",
               "/api/admin/support/delete", "/api/admin/support/bulk",
               "/api/admin/support/block",
+              "/api/admin/support/reveal",
               "/api/admin/history/delete", "/api/admin/identity",
               "/api/admin/identity/check"}
 
@@ -106,6 +108,8 @@ SCHEMA = """
         sender_wilaya TEXT, sender_install_hash TEXT);
     CREATE TABLE IF NOT EXISTS support_blocks(
         block_key TEXT PRIMARY KEY, ts BIGINT);
+    CREATE TABLE IF NOT EXISTS support_reveals(
+        id {serial}, support_id INTEGER, ts BIGINT);
     CREATE TABLE IF NOT EXISTS support_replies(
         id {serial}, support_id INTEGER, sender TEXT, text TEXT,
         ts BIGINT, client_id TEXT);
@@ -565,13 +569,7 @@ class Handler(BaseHTTPRequestHandler):
             120000).hex()
         return hmac.compare_digest(digest, row["hash"])
 
-    def admin_authorized(self, conn):
-        headers = self.headers.get_all("X-Admin-Password") or []
-        if len(headers) != 1:
-            return False
-        # الترويسات تقرأ latin-1؛ إعادة ترميزها تستعيد بايتات السلك
-        # كما أرسلت (UTF-8) فتطابق هاش كلمة المرور من المطالبة.
-        given = headers[0].encode("latin-1", "ignore")
+    def password_ok(self, conn, given):
         if not given or len(given) > 256:
             return False
         row = self.claimed(conn)
@@ -580,6 +578,15 @@ class Handler(BaseHTTPRequestHandler):
         expected = _env("ADMIN_PASSWORD", ADMIN_PASSWORD)
         return bool(expected) and hmac.compare_digest(
             given, expected.encode("utf-8"))
+
+    def admin_authorized(self, conn):
+        headers = self.headers.get_all("X-Admin-Password") or []
+        if len(headers) != 1:
+            return False
+        # الترويسات تقرأ latin-1؛ إعادة ترميزها تستعيد بايتات السلك
+        # كما أرسلت (UTF-8) فتطابق هاش كلمة المرور من المطالبة.
+        return self.password_ok(
+            conn, headers[0].encode("latin-1", "ignore"))
 
     def admin_gate(self, conn, ip):
         """True إن مصرح (ويصفر عداد الفشل)، وإلا يرد 401/429 ويرجع False."""
@@ -615,7 +622,8 @@ class Handler(BaseHTTPRequestHandler):
                                         "installsFix": True, "auditFix": True,
                                         "risksFix": True, "statsFix": True,
                                         "installAfterLogin": True,
-                                        "supportIdentity": True})
+                                        "supportIdentity": True,
+                                        "supportIdentityReveal": True})
         if path in POST_PATHS:
             return self.reply_method_not_allowed("POST")
         if self.is_admin_path(path):
@@ -831,6 +839,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.handle_admin_support_bulk(conn, data)
             if path == "/api/admin/support/block":
                 return self.handle_admin_support_block(conn, data)
+            if path == "/api/admin/support/reveal":
+                return self.handle_admin_support_reveal(conn, data, ip)
             if path == "/api/admin/history/delete":
                 return self.handle_admin_history_delete(conn, data)
             return self.reply(404, {"ok": False, "error": "not_found"})
@@ -902,11 +912,11 @@ class Handler(BaseHTTPRequestHandler):
 
     @staticmethod
     def _sender_identity(data, install_id):
-        """هوية مرسل الدعم بموافقة الطالب، منظفة ومحدودة.
+        """هوية مرسل الدعم المرفقة دائما، منظفة ومحدودة ومحجوبة.
 
-        قيمة فاسدة تسقط وحدها ولا تسقط الرسالة. بلا أي حقل هوية
-        ترجع كلها فارغة (رسالة مجهولة). معرف التثبيت يخزن بهاشه
-        فقط لحظر المسيء، لا خاما.
+        قيمة فاسدة تسقط وحدها ولا تسقط الرسالة. معرف التثبيت يخزن
+        بهاشه فقط لحظر المسيء، لا خاما. الهوية لا تخرج إلا بكشف
+        مقفل بكلمة مرور المسؤول (handle_admin_support_reveal).
         """
         name = data.get("senderName")
         if not isinstance(name, str) or CONTROL_RE.search(name):
@@ -926,11 +936,11 @@ class Handler(BaseHTTPRequestHandler):
             wilaya = str(int(wilaya.strip()))
         else:
             wilaya = ""
-        identified = bool(name or reg or wilaya)
+        # الهوية ترفق دائما (بتنبيه واضح للمرسل) لكنها محجوبة عن
+        # القائمة. هاش معرف التثبيت يخزن متى وصل حتى يقدر المسؤول
+        # حظر المسيء بجهازه ولو غابت حقول الاسم/الرقم/الولاية.
         install_hash = (hashlib.sha256(install_id.encode()).hexdigest()
-                        if identified and install_id else "")
-        if not identified:
-            return "", "", "", ""
+                        if install_id else "")
         return name, reg, wilaya, install_hash
 
     @staticmethod
@@ -1098,12 +1108,17 @@ class Handler(BaseHTTPRequestHandler):
                     "INSERT INTO support_replies(support_id,sender,text,ts,"
                     "client_id) VALUES(?,'student',?,?,?)",
                     (row["id"], text, int(time.time()), client_id))
-                if sender[0] or sender[1] or sender[2]:
+                if sender[0] or sender[1] or sender[2] or sender[3]:
+                    # دمج لا مسح: حقل فارغ في المتابعة لا يمحو هوية
+                    # معروفة، ومحادثة قديمة مجهولة تكتسب هويتها هنا.
                     conn.execute(
                         "UPDATE support SET is_read=0,sender_name=?,"
                         "sender_reg=?,sender_wilaya=?,"
                         "sender_install_hash=? WHERE id=?",
-                        (sender[0], sender[1], sender[2], sender[3],
+                        (sender[0] or row["sender_name"] or "",
+                         sender[1] or row["sender_reg"] or "",
+                         sender[2] or row["sender_wilaya"] or "",
+                         sender[3] or row["sender_install_hash"] or "",
                          row["id"]))
                 else:
                     conn.execute(
@@ -1142,14 +1157,24 @@ class Handler(BaseHTTPRequestHandler):
         replies = self._replies_for(conn, [r["id"] for r in rows])
         blocked_keys = {r["block_key"] for r in conn.execute(
             "SELECT block_key FROM support_blocks").fetchall()}
+        reveals = {}
+        for r in conn.execute(
+                "SELECT support_id, COUNT(*) n, MAX(ts) last_ts "
+                "FROM support_reveals GROUP BY support_id").fetchall():
+            reveals[r["support_id"]] = (r["n"], r["last_ts"])
         messages = [{
             "id": r["id"], "text": r["text"], "ts": r["ts"],
             "read": bool(r["is_read"]), "canReply": bool(r["thread_hash"]),
             "version": r["version"] or "",
-            # هوية المرسل للمسؤول وحده: هذه النقطة خلف كلمة مروره
-            "senderName": r["sender_name"] or "",
-            "senderReg": r["sender_reg"] or "",
-            "senderWilaya": r["sender_wilaya"] or "",
+            # الهوية محجوبة خادميا: القائمة لا تحملها أصلا، فقط
+            # وجودها وعدد مرات كشفها. الكشف بنقطة مقفلة ومسجل.
+            "senderName": "", "senderReg": "", "senderWilaya": "",
+            "hasIdentity": bool(r["sender_name"] or r["sender_reg"]
+                                or r["sender_wilaya"]),
+            "canBlock": bool(r["sender_reg"]
+                             or r["sender_install_hash"]),
+            "revealCount": reveals.get(r["id"], (0, 0))[0],
+            "lastRevealTs": reveals.get(r["id"], (0, 0))[1] or 0,
             "senderBlocked": any(
                 k in blocked_keys for k in self._block_keys(
                     r["sender_reg"] or "",
@@ -1210,6 +1235,41 @@ class Handler(BaseHTTPRequestHandler):
                           "وصلك رد من المسؤول، افتح قسم الدعم",
                           "sup-" + str(new_id), topic=topic, kind="support")
         return self.reply(200, {"ok": True, "id": new_id, "pushed": pushed})
+
+    def handle_admin_support_reveal(self, conn, data, ip):
+        """كشف هوية مرسل: إعادة إدخال كلمة مرور المسؤول إجبارية
+        فوق ترويسة الجلسة، وكل كشف ناجح يسجل قبل إرجاع الهوية."""
+        support_id = data.get("id")
+        if isinstance(support_id, bool) or not isinstance(support_id, int):
+            return self.reply(400, {"ok": False, "error": "bad_id"})
+        password = data.get("password")
+        given = password.encode("utf-8") if isinstance(password, str) else b""
+        if not self.password_ok(conn, given):
+            lock = auth_fail(ip)
+            if lock:
+                return self.reply_rate_limited(lock)
+            return self.reply(401, {"ok": False, "error": "reveal_auth"})
+        auth_success(ip)
+        row = conn.execute(
+            "SELECT sender_name,sender_reg,sender_wilaya FROM support "
+            "WHERE id=?", (support_id,)).fetchone()
+        if row is None:
+            return self.reply(404, {"ok": False, "error": "not_found"})
+        conn.execute(
+            "INSERT INTO support_reveals(support_id,ts) VALUES(?,?)",
+            (support_id, int(time.time())))
+        count = conn.execute(
+            "SELECT COUNT(*) n FROM support_reveals WHERE support_id=?",
+            (support_id,)).fetchone()["n"]
+        conn.commit()
+        return self.reply(200, {
+            "ok": True,
+            "hasIdentity": bool(row["sender_name"] or row["sender_reg"]
+                                or row["sender_wilaya"]),
+            "senderName": row["sender_name"] or "",
+            "senderReg": row["sender_reg"] or "",
+            "senderWilaya": row["sender_wilaya"] or "",
+            "revealCount": count})
 
     def handle_admin_support_block(self, conn, data):
         """حظر مرسل رسالة مسيئة برقم تسجيله/جهازه، أو رفع الحظر."""

@@ -18,8 +18,9 @@ import java.util.UUID;
 /**
  * إبلاغ إحصائيات مجهول خفيف لخادم المسؤول (server/ على نمط وجبات الجامعة):
  * معرف تثبيت عشوائي، حدث تثبيت/دخول، نسخة التطبيق، والولاية.
- * الإحصائيات بلا اسم ولا رقم تسجيل. الهوية ترسل مع رسالة الدعم
- * فقط إن وافق الطالب صراحة في شاشة الدعم (sendSupport).
+ * الإحصائيات بلا اسم ولا رقم تسجيل. هوية مرسل الدعم ترفق دائما
+ * مع رسالته بتنبيه واضح له، محجوبة عند الخادم لا تظهر في قائمة
+ * المسؤول، ولا تكشف إلا بكلمة مروره عند الحاجة ويسجل الكشف.
  * بلا خادم مضبوط لا يرسل شيء، واللوحة تقول ذلك صراحة.
  */
 final class Stats {
@@ -225,8 +226,8 @@ final class Stats {
     // ------------------------------------------------ دعم قابل للرد
     // على نمط وجبات الجامعة: كل رسالة بسر محادثة عشوائي يبقى في
     // هذا الهاتف مشفرا (Store)، والخادم يخزن هاشه فقط، وبه وحده
-    // يقرأ الطالب رد المسؤول ويرسل متابعة. الهوية ترفق بموافقة
-    // الطالب الظاهرة فقط وتظهر للمسؤول وحده.
+    // يقرأ الطالب رد المسؤول ويرسل متابعة. الهوية ترفق دائما
+    // محجوبة بتنبيه ظاهر للمرسل، والكشف مقفل ومسجل عند الخادم.
 
     private static JSONArray supportThreads(Context c) {
         try {
@@ -273,53 +274,104 @@ final class Stats {
     }
 
     /**
-     * هوية مرسل الدعم كما تظهر للمسؤول وحده إن وافق الطالب في
-     * شاشة الدعم: الاسم ورقم التسجيل والولاية ومعرف التثبيت
-     * (لحظر المسيء). لا كلمة سر أبدا، ولا ترسل في الإحصائيات.
+     * هوية مرسل الدعم ترفق دائما مع الرسالة والمتابعة، بتنبيه
+     * واضح للمرسل في شاشة الدعم: تصل محجوبة عند الخادم، لا تظهر
+     * في قائمة المسؤول، ولا يكشفها إلا بإعادة إدخال كلمة مروره
+     * عند الحاجة أو الإساءة ويسجل الكشف. الاسم ورقم التسجيل
+     * والولاية ومعرف التثبيت (لحظر المسيء). لا كلمة سر أبدا،
+     * ولا ترسل في الإحصائيات.
+     * يرجع عدد حقول الهوية المعروفة (0-3).
      */
-    private static void putSupportIdentity(Context c, JSONObject b)
+    private static int putSupportIdentity(Context c, JSONObject b)
             throws Exception {
+        int known = 0;
         String name = Identity.fullNameAr(c);
-        if (name != null) {
-            name = name.replaceAll("[\\p{Cc}]", " ").trim();
-            if (name.length() > 80) name = name.substring(0, 80).trim();
-            if (!name.isEmpty()) b.put("senderName", name);
+        name = name == null ? ""
+                : name.replaceAll("[\\p{Cc}]", " ").trim();
+        // اسم الدخول قد يكون رقم التسجيل نفسه: عندها هو رقم لا اسم
+        String regFromName = name.matches("\\d{4,20}") ? name : "";
+        if (!regFromName.isEmpty()) name = "";
+        if (name.length() > 80) name = name.substring(0, 80).trim();
+        if (!name.isEmpty()) { b.put("senderName", name); known++; }
+        String reg = "";
+        JSONArray cards = Identity.cardsCached(c);
+        for (int i = 0; i < cards.length() && reg.isEmpty(); i++) {
+            JSONObject card = cards.optJSONObject(i);
+            if (card != null) reg = Store.pick(card, "numeroInscription");
         }
-        String reg = Store.pick(Identity.currentCard(c),
-                "numeroInscription");
         if (reg.isEmpty()) {
             String[] vault = Session.readVault(c);
             if (vault != null && vault.length > 0) reg = vault[0];
         }
+        if (reg == null || reg.replaceAll("\\D", "").isEmpty())
+            reg = regFromName;
         reg = reg == null ? "" : reg.replaceAll("\\D", "");
         if (reg.length() > 20) reg = reg.substring(0, 20);
-        if (!reg.isEmpty()) b.put("senderReg", reg);
+        if (reg.length() >= 4) { b.put("senderReg", reg); known++; }
         String wilaya = normalizeWilaya(Meals.wilaya(c));
-        if (!wilaya.isEmpty()) b.put("senderWilaya", wilaya);
+        if (wilaya.isEmpty()) {
+            // بدائل من بطاقة التسجيل وبيانات الهوية إن لم تحملها الوجبات
+            wilaya = normalizeWilaya(Store.pick(Identity.currentCard(c),
+                    "idWilaya", "wilaya", "idWillaya", "codeWilaya"));
+            if (wilaya.isEmpty())
+                wilaya = normalizeWilaya(Store.pick(Identity.meCached(c),
+                        "idWilaya", "wilaya", "idWillaya", "codeWilaya"));
+        }
+        if (!wilaya.isEmpty()) { b.put("senderWilaya", wilaya); known++; }
         b.put("installId", installId(c));
+        return known;
+    }
+
+    /**
+     * قبل الإرسال: إن نقص حقل هوية (الملف لم يحمل بعد مثلا) يجلب
+     * الهوية والولاية حيا في الخلفية ثم يبنى الجسم، فلا تصل
+     * رسالة بهوية فارغة لمجرد أن الكاش كان باردا. ينادى في خيط.
+     */
+    private static void putIdentityFresh(Context c, JSONObject b)
+            throws Exception {
+        if (putSupportIdentity(c, b) >= 3) return;
+        try {
+            if (!Session.valid(c) && Session.hasAccount(c)) Net.relogin(c);
+            Identity.refresh(c);
+            if (normalizeWilaya(Meals.wilaya(c)).isEmpty()) {
+                String dia = Identity.dia(c);
+                if (!dia.isEmpty())
+                    Store.fetch(c, "wilaya", "/wilayaInscription/" + dia,
+                            dia, false);
+            }
+        } catch (Exception ignored) { }
+        // إعادة البناء بالكاش المحدث (المفاتيح نفسها تكتب فوقها)
+        putSupportIdentity(c, b);
     }
 
     /**
      * رسالة دعم من الطالب، بسر محادثة ومعرف إرسال للمنع من
-     * التكرار. identified=true فقط بموافقة ظاهرة في شاشة الدعم:
-     * عندها ترفق الهوية للمسؤول وحده. false = مجهولة كيما قبل.
+     * التكرار. الهوية ترفق دائما محجوبة (انظر putSupportIdentity)
+     * والتنبيه ظاهر للمرسل قبل الإرسال في شاشة الدعم.
      */
-    static void sendSupport(Context c, String text, boolean identified,
-                            Done done) {
-        try {
-            final String secret = UUID.randomUUID().toString();
-            JSONObject b = new JSONObject();
-            b.put("text", text);
-            b.put("threadId", secret);
-            b.put("clientId", UUID.randomUUID().toString());
-            b.put("version", Updater.installedName(c));
-            if (identified) putSupportIdentity(c, b);
-            call(c, "POST", "/api/support", b, (r, err) -> {
-                if (err == null && r != null && r.optLong("id") > 0)
-                    rememberThread(c, r.optLong("id"), secret, identified);
-                done.onDone(r, err);
-            });
-        } catch (Exception e) { done.onDone(null, "error"); }
+    static void sendSupport(Context c, String text, Done done) {
+        final Context app = c.getApplicationContext();
+        final String secret = UUID.randomUUID().toString();
+        new Thread(() -> {
+            try {
+                JSONObject b = new JSONObject();
+                b.put("text", text);
+                b.put("threadId", secret);
+                b.put("clientId", UUID.randomUUID().toString());
+                b.put("version", Updater.installedName(app));
+                putIdentityFresh(app, b);
+                call(c, "POST", "/api/support", b, (r, err) -> {
+                    if (err == null && r != null && r.optLong("id") > 0)
+                        rememberThread(c, r.optLong("id"), secret, true);
+                    done.onDone(r, err);
+                });
+            } catch (Exception e) {
+                if (c instanceof android.app.Activity)
+                    ((android.app.Activity) c).runOnUiThread(
+                            () -> done.onDone(null, "error"));
+                else done.onDone(null, "error");
+            }
+        }).start();
     }
 
     /** محادثاتي وردود المسؤول عليها، بأسرار هذا الهاتف فقط. */
@@ -348,30 +400,37 @@ final class Stats {
     }
 
     /**
-     * متابعة الطالب في محادثته نفسها. الهوية تحدث فقط إن كانت
-     * المحادثة مرفقة الهوية بموافقته من أول رسالة.
+     * متابعة الطالب في محادثته نفسها. الهوية ترفق دائما محجوبة
+     * كيما الرسالة الأولى، فمحادثة قديمة بدأت مجهولة تكتسب
+     * هويتها عند أول متابعة من هذه النسخة.
      */
     static void followUpSupport(Context c, long id, String text, Done done) {
-        try {
-            String secret = "";
-            boolean identified = false;
-            JSONArray a = supportThreads(c);
-            for (int i = 0; i < a.length(); i++) {
-                JSONObject o = a.optJSONObject(i);
-                if (o != null && o.optLong("id") == id) {
-                    secret = o.optString("secret");
-                    identified = o.optBoolean("identified", false);
-                }
+        String secret = "";
+        JSONArray a = supportThreads(c);
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o != null && o.optLong("id") == id)
+                secret = o.optString("secret");
+        }
+        if (secret.isEmpty()) { done.onDone(null, "error"); return; }
+        final Context app = c.getApplicationContext();
+        final String threadSecret = secret;
+        new Thread(() -> {
+            try {
+                JSONObject b = new JSONObject();
+                b.put("id", id);
+                b.put("threadId", threadSecret);
+                b.put("text", text);
+                b.put("clientId", UUID.randomUUID().toString());
+                putIdentityFresh(app, b);
+                call(c, "POST", "/api/support/followup", b, done);
+            } catch (Exception e) {
+                if (c instanceof android.app.Activity)
+                    ((android.app.Activity) c).runOnUiThread(
+                            () -> done.onDone(null, "error"));
+                else done.onDone(null, "error");
             }
-            if (secret.isEmpty()) { done.onDone(null, "error"); return; }
-            JSONObject b = new JSONObject();
-            b.put("id", id);
-            b.put("threadId", secret);
-            b.put("text", text);
-            b.put("clientId", UUID.randomUUID().toString());
-            if (identified) putSupportIdentity(c, b);
-            call(c, "POST", "/api/support/followup", b, done);
-        } catch (Exception e) { done.onDone(null, "error"); }
+        }).start();
     }
 
     /**
@@ -480,6 +539,21 @@ final class Stats {
             b.put("id", id);
             b.put("blocked", blocked);
             call(c, "POST", "/api/admin/support/block", b, done);
+        } catch (Exception e) { done.onDone(null, "error"); }
+    }
+
+    /**
+     * كشف هوية مرسل رسالة دعم: كلمة مرور المسؤول تعاد إدخالها
+     * هنا وتتحقق عند الخادم فوق جلسة القسم، وكل كشف يسجل عنده.
+     * الهوية لا توجد في قائمة الرسائل أصلا حتى يكشفها هذا النداء.
+     */
+    static void revealSupport(Context c, long id, String password,
+                              Done done) {
+        try {
+            JSONObject b = new JSONObject();
+            b.put("id", id);
+            b.put("password", password == null ? "" : password);
+            call(c, "POST", "/api/admin/support/reveal", b, done);
         } catch (Exception e) { done.onDone(null, "error"); }
     }
 

@@ -3734,7 +3734,7 @@ public class MainActivity extends Activity {
                 "بياناتك الجامعية تجلب من خوادم الوزارة وجامعتك مباشرة إلى هاتفك.",
                 "كلمة السر لا تخزن إلا في خزنة هاتفك إن فعلت تذكرني، ولا ترسل لأي خادم آخر.",
                 "إحصائيات الاستعمال مجهولة: نسخة التطبيق والولاية فقط، بلا اسم ولا رقم تسجيل.",
-                "رسالة الدعم: اسمك ورقم تسجيلك وولايتك تظهر للمسؤول وحده إن أبقيت إرفاق الهوية مفعّلا، ويمكنك إطفاؤه قبل الإرسال فتصل مجهولة.",
+                "رسالة الدعم: تصل للمسؤول بلا اسم ظاهر، لكن اسمك ورقم تسجيلك وولايتك ترفق محجوبة عند الخادم، ولا يكشفها المسؤول إلا عند الحاجة أو الإساءة وبعد إعادة إدخال كلمة مروره، ويسجل كل كشف.",
                 "إشعارات التطبيق تصل عبر Firebase بموضوع عام، بلا بيانات شخصية.",
         };
         for (int i = 0; i < lines.length; i++) {
@@ -7593,8 +7593,9 @@ public class MainActivity extends Activity {
     /**
      * رسائل الدعم كيما مسؤول وجبات الجامعة: محادثة كاملة، رد يوصل
      * صاحب الرسالة، تعليم مقروءة، حذف، عمليات جماعية، عرض المزيد.
-     * هوية المرسل (اسم/رقم تسجيل/ولاية) تظهر هنا للمسؤول وحده إن
-     * وافق الطالب على إرفاقها، والمسيء يحظر من رسالته.
+     * هوية المرسل (اسم/رقم تسجيل/ولاية) محجوبة خادميا: المرسل
+     * مجهول في القائمة، والكشف بزر يعيد إدخال كلمة مرور المسؤول
+     * ويتحقق عند الخادم ويسجل، والمسيء يحظر من رسالته.
      */
     private void adminSupport(LinearLayout col) {
         if (!adminAllowed()) { emptySmall(col, "غير متاح"); return; }
@@ -7603,7 +7604,7 @@ public class MainActivity extends Activity {
         card.setPadding(Ui.dp(this, 16), Ui.dp(this, 12),
                 Ui.dp(this, 16), Ui.dp(this, 12));
         card.addView(Ui.text(this,
-                "هوية المرسل تظهر لك وحدك إن وافق على إرفاقها، والرد يوصل صاحب الرسالة في قسم الدعم عنده.",
+                "المرسل يظهر مجهولا: هويته محجوبة عند الخادم، ولا تكشفها إلا عند الحاجة أو الإساءة بإعادة إدخال كلمة مرورك، وكل كشف يسجل. الرد يوصل صاحب الرسالة في قسم الدعم عنده.",
                 12, Ui.med(this), Ui.MUTED));
         LinearLayout bulk = new LinearLayout(this);
         bulk.setOrientation(LinearLayout.VERTICAL);
@@ -7724,37 +7725,112 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         headP.topMargin = Ui.dp(this, 12);
         head.setLayoutParams(headP);
-        String senderName = m.optString("senderName", "").trim();
-        String senderReg = m.optString("senderReg", "").trim();
-        String senderWilaya = m.optString("senderWilaya", "").trim();
-        boolean senderKnown = !senderName.isEmpty()
-                || !senderReg.isEmpty();
+        // الهوية محجوبة خادميا ولا توجد في هذه القائمة أصلا:
+        // المرسل مجهول دائما هنا، والكشف بزر مقفل بكلمة المرور
+        // يعاد إدخالها ويتحقق عند الخادم ويسجل كل كشف.
+        boolean hasIdentity = m.optBoolean("hasIdentity", false);
+        boolean canBlock = m.optBoolean("canBlock", hasIdentity);
+        long revealCount = m.optLong("revealCount", 0);
         boolean senderBlocked = m.optBoolean("senderBlocked", false);
-        head.addView(Ui.text(this,
-                senderName.isEmpty() ? "طالب مجهول" : senderName,
-                14.5f, Ui.black(this),
-                senderKnown ? Ui.INK : Ui.MUTED),
+        TextView senderTitle = Ui.text(this, "طالب مجهول",
+                14.5f, Ui.black(this), Ui.MUTED);
+        head.addView(senderTitle,
                 new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         if (senderBlocked) head.addView(chip("محظور", true));
         if (!read) head.addView(chip("جديدة", true));
         item.addView(head);
-        if (senderKnown) {
-            StringBuilder who = new StringBuilder();
-            if (!senderReg.isEmpty())
-                who.append("رقم التسجيل ").append(senderReg);
-            if (!senderWilaya.isEmpty()) {
-                if (who.length() > 0) who.append(" · ");
-                who.append("الولاية ").append(senderWilaya);
-            }
-            TextView whoView = Ui.text(this, who.toString(), 12.5f,
-                    Ui.bold(this), Ui.MUTED);
-            whoView.setTextIsSelectable(true);
-            LinearLayout.LayoutParams whoP = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT);
-            whoP.topMargin = Ui.dp(this, 4);
-            item.addView(whoView, whoP);
+        TextView whoView = Ui.text(this, hasIdentity
+                ? "الهوية محجوبة عند الخادم"
+                        + (revealCount > 0
+                                ? " · كشفت " + revealCount + " مرة" : "")
+                : "لا هوية مرفقة بهذه الرسالة",
+                12.5f, Ui.bold(this), Ui.MUTED);
+        whoView.setTextIsSelectable(true);
+        LinearLayout.LayoutParams whoP = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        whoP.topMargin = Ui.dp(this, 4);
+        item.addView(whoView, whoP);
+        if (hasIdentity) {
+            LinearLayout revealRow = new LinearLayout(this);
+            revealRow.setOrientation(LinearLayout.HORIZONTAL);
+            revealRow.setGravity(Gravity.CENTER_VERTICAL);
+            TextView reveal = adminPill("كشف الهوية", false);
+            revealRow.addView(reveal);
+            LinearLayout.LayoutParams revealP =
+                    new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT);
+            revealP.topMargin = Ui.dp(this, 8);
+            item.addView(revealRow, revealP);
+            reveal.setOnClickListener(v -> {
+                // قفل الكشف: كلمة مرور المسؤول تعاد إدخالها هنا
+                // وتتحقق عند الخادم، لا تكفي جلسة القسم المفتوحة.
+                revealRow.removeAllViews();
+                EditText pw = adminTextField("كلمة مرور المسؤول", 1);
+                pw.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                        | android.text.InputType
+                                .TYPE_TEXT_VARIATION_PASSWORD);
+                revealRow.addView(pw, new LinearLayout.LayoutParams(0,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                TextView confirm = adminPill("تأكيد الكشف", true);
+                LinearLayout.LayoutParams confirmP =
+                        new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.WRAP_CONTENT,
+                                LinearLayout.LayoutParams.WRAP_CONTENT);
+                confirmP.setMarginStart(Ui.dp(this, 8));
+                confirm.setLayoutParams(confirmP);
+                revealRow.addView(confirm);
+                confirm.setOnClickListener(v2 -> {
+                    String password = pw.getText().toString();
+                    if (password.isEmpty()) {
+                        Toast.makeText(this, "أدخل كلمة مرورك أولا",
+                                Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    confirm.setEnabled(false);
+                    confirm.setText("جاري الكشف");
+                    Stats.revealSupport(this, id, password, (r, err) -> {
+                        if (err != null || r == null) {
+                            confirm.setEnabled(true);
+                            confirm.setText("تأكيد الكشف");
+                            Toast.makeText(this,
+                                    "reveal_auth".equals(err)
+                                            ? "كلمة المرور غير صحيحة"
+                                            : "تعذر كشف الهوية",
+                                    Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        String name = r.optString("senderName", "").trim();
+                        String reg = r.optString("senderReg", "").trim();
+                        String wilaya = r.optString("senderWilaya", "")
+                                .trim();
+                        if (!name.isEmpty()) {
+                            senderTitle.setText(name);
+                            senderTitle.setTextColor(Ui.INK);
+                        }
+                        StringBuilder who = new StringBuilder();
+                        if (!reg.isEmpty())
+                            who.append("رقم التسجيل ").append(reg);
+                        if (!wilaya.isEmpty()) {
+                            if (who.length() > 0) who.append(" · ");
+                            who.append("الولاية ").append(wilaya);
+                        }
+                        if (who.length() == 0)
+                            who.append("لا حقول هوية مخزنة");
+                        who.append(" · كشفت ")
+                                .append(r.optLong("revealCount", 1))
+                                .append(" مرة، والكشف مسجل");
+                        whoView.setText(who.toString());
+                        revealRow.removeAllViews();
+                        revealRow.addView(Ui.text(this,
+                                "الهوية مكشوفة في هذه الشاشة فقط، "
+                                        + "وتحجب من جديد عند تحديث القائمة.",
+                                11.5f, Ui.med(this), Ui.FAINT));
+                    });
+                });
+            });
         }
         String version = m.optString("version", "");
         TextView when = Ui.text(this, fmtTs(m.optLong("ts"))
@@ -7838,7 +7914,7 @@ public class MainActivity extends Activity {
             });
         });
         actions.addView(mark);
-        if (senderKnown) {
+        if (canBlock) {
             TextView block = adminPill(senderBlocked
                     ? "رفع الحظر" : "حظر المرسل", false);
             LinearLayout.LayoutParams blockP =
@@ -7932,43 +8008,17 @@ public class MainActivity extends Activity {
         box.addView(input, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
-        // موافقة ظاهرة على إرفاق الهوية: مفعّلة افتراضيا حتى يعرف
-        // المسؤول صاحب المشكلة ويحلها بسرعة، والطالب يقدر يطفيها
-        // قبل الإرسال فتصل رسالته مجهولة. الهوية للمسؤول وحده.
-        boolean[] identify = {true};
-        LinearLayout idRow = new LinearLayout(this);
-        idRow.setOrientation(LinearLayout.HORIZONTAL);
-        idRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams idRowP = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        idRowP.topMargin = Ui.dp(this, 12);
-        idRow.setLayoutParams(idRowP);
-        idRow.addView(Ui.text(this, "إرفاق هويتي للمسؤول", 14.5f,
-                Ui.bold(this), Ui.INK), new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView idToggle = chip("مفعّل", true);
-        idRow.addView(idToggle);
-        box.addView(idRow);
+        // تنبيه واضح قبل الإرسال: الرسالة تظهر مجهولة للمسؤول،
+        // لكن الهوية ترفق دائما محجوبة عند الخادم ولا تكشف إلا
+        // عند الحاجة أو الإساءة بكلمة مرور المسؤول ويسجل الكشف.
         TextView idNote = Ui.text(this,
-                "سيظهر للمسؤول وحده اسمك ورقم تسجيلك وولايتك مع هذه الرسالة حتى يحل مشكلتك بسرعة. أطفئه إن أردتها مجهولة.",
+                "تصل رسالتك للمسؤول بلا اسم ظاهر، لكن اسمك ورقم تسجيلك وولايتك ترفق محجوبة عند الخادم. لا يكشفها المسؤول إلا عند الحاجة أو الإساءة، وبعد إعادة إدخال كلمة مروره، ويسجل كل كشف.",
                 12, Ui.med(this), Ui.FAINT);
         LinearLayout.LayoutParams idNoteP = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
-        idNoteP.topMargin = Ui.dp(this, 6);
+        idNoteP.topMargin = Ui.dp(this, 12);
         box.addView(idNote, idNoteP);
-        idToggle.setOnClickListener(v -> {
-            identify[0] = !identify[0];
-            idToggle.setText(identify[0] ? "مفعّل" : "مطفأ");
-            idToggle.setBackground(Ui.card(
-                    identify[0] ? Ui.INK : Ui.BEIGE, 0, 999, this));
-            idToggle.setTextColor(identify[0] ? Ui.ON_INK : Ui.INK);
-            idNote.setText(identify[0]
-                    ? "سيظهر للمسؤول وحده اسمك ورقم تسجيلك وولايتك مع هذه الرسالة حتى يحل مشكلتك بسرعة. أطفئه إن أردتها مجهولة."
-                    : "ستصل رسالتك مجهولة: بلا اسم ولا رقم تسجيل ولا ولاية.");
-        });
-        Ui.press(idToggle);
         TextView save = adminButton("إرسال الرسالة");
         save.setOnClickListener(v -> {
             String text = input.getText().toString().trim();
@@ -7977,7 +8027,7 @@ public class MainActivity extends Activity {
                 return;
             }
             save.setText("جاري الإرسال");
-            Stats.sendSupport(this, text, identify[0], (r, err) -> {
+            Stats.sendSupport(this, text, (r, err) -> {
                 save.setText("إرسال الرسالة");
                 if (err != null) {
                     Store.put(this, "supportDraft", text);
@@ -8085,6 +8135,15 @@ public class MainActivity extends Activity {
                     waitP.topMargin = Ui.dp(this, 8);
                     item.addView(wait, waitP);
                 }
+                TextView followNote = Ui.text(this,
+                        "متابعتك تظهر مجهولة، وهويتك ترفق محجوبة عند الخادم ولا تكشف إلا عند الحاجة أو الإساءة بكلمة مرور المسؤول، ويسجل كل كشف.",
+                        11.5f, Ui.med(this), Ui.FAINT);
+                LinearLayout.LayoutParams followNoteP =
+                        new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.WRAP_CONTENT,
+                                LinearLayout.LayoutParams.WRAP_CONTENT);
+                followNoteP.topMargin = Ui.dp(this, 10);
+                item.addView(followNote, followNoteP);
                 EditText follow = adminTextField("اكتب متابعة", 2);
                 LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
