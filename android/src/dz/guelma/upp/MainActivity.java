@@ -222,6 +222,9 @@ public class MainActivity extends Activity {
             } finally {
                 refreshing = false;
                 gradesLoading = false;
+                // الولاية وصلت مع تحديث الخدمات/الوجبات: دروك يرسل
+                // حدث التثبيت/الدخول بها، لا قبلها بولاية مجهولة.
+                Stats.reportAsync(this);
                 runOnUiThread(this::refreshInPlace);
             }
         }).start();
@@ -3731,6 +3734,7 @@ public class MainActivity extends Activity {
                 "بياناتك الجامعية تجلب من خوادم الوزارة وجامعتك مباشرة إلى هاتفك.",
                 "كلمة السر لا تخزن إلا في خزنة هاتفك إن فعلت تذكرني، ولا ترسل لأي خادم آخر.",
                 "إحصائيات الاستعمال مجهولة: نسخة التطبيق والولاية فقط، بلا اسم ولا رقم تسجيل.",
+                "رسالة الدعم: اسمك ورقم تسجيلك وولايتك تظهر للمسؤول وحده إن أبقيت إرفاق الهوية مفعّلا، ويمكنك إطفاؤه قبل الإرسال فتصل مجهولة.",
                 "إشعارات التطبيق تصل عبر Firebase بموضوع عام، بلا بيانات شخصية.",
         };
         for (int i = 0; i < lines.length; i++) {
@@ -7589,7 +7593,8 @@ public class MainActivity extends Activity {
     /**
      * رسائل الدعم كيما مسؤول وجبات الجامعة: محادثة كاملة، رد يوصل
      * صاحب الرسالة، تعليم مقروءة، حذف، عمليات جماعية، عرض المزيد.
-     * الرسائل مجهولة: لا اسم ولا رقم تسجيل يصل الخادم أصلا.
+     * هوية المرسل (اسم/رقم تسجيل/ولاية) تظهر هنا للمسؤول وحده إن
+     * وافق الطالب على إرفاقها، والمسيء يحظر من رسالته.
      */
     private void adminSupport(LinearLayout col) {
         if (!adminAllowed()) { emptySmall(col, "غير متاح"); return; }
@@ -7598,7 +7603,7 @@ public class MainActivity extends Activity {
         card.setPadding(Ui.dp(this, 16), Ui.dp(this, 12),
                 Ui.dp(this, 16), Ui.dp(this, 12));
         card.addView(Ui.text(this,
-                "الرسائل مجهولة، والرد يوصل صاحب الرسالة في قسم الدعم عنده.",
+                "هوية المرسل تظهر لك وحدك إن وافق على إرفاقها، والرد يوصل صاحب الرسالة في قسم الدعم عنده.",
                 12, Ui.med(this), Ui.MUTED));
         LinearLayout bulk = new LinearLayout(this);
         bulk.setOrientation(LinearLayout.VERTICAL);
@@ -7719,11 +7724,38 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         headP.topMargin = Ui.dp(this, 12);
         head.setLayoutParams(headP);
-        head.addView(Ui.text(this, "طالب مجهول", 14.5f, Ui.black(this),
-                Ui.MUTED), new LinearLayout.LayoutParams(0,
+        String senderName = m.optString("senderName", "").trim();
+        String senderReg = m.optString("senderReg", "").trim();
+        String senderWilaya = m.optString("senderWilaya", "").trim();
+        boolean senderKnown = !senderName.isEmpty()
+                || !senderReg.isEmpty();
+        boolean senderBlocked = m.optBoolean("senderBlocked", false);
+        head.addView(Ui.text(this,
+                senderName.isEmpty() ? "طالب مجهول" : senderName,
+                14.5f, Ui.black(this),
+                senderKnown ? Ui.INK : Ui.MUTED),
+                new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        if (senderBlocked) head.addView(chip("محظور", true));
         if (!read) head.addView(chip("جديدة", true));
         item.addView(head);
+        if (senderKnown) {
+            StringBuilder who = new StringBuilder();
+            if (!senderReg.isEmpty())
+                who.append("رقم التسجيل ").append(senderReg);
+            if (!senderWilaya.isEmpty()) {
+                if (who.length() > 0) who.append(" · ");
+                who.append("الولاية ").append(senderWilaya);
+            }
+            TextView whoView = Ui.text(this, who.toString(), 12.5f,
+                    Ui.bold(this), Ui.MUTED);
+            whoView.setTextIsSelectable(true);
+            LinearLayout.LayoutParams whoP = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            whoP.topMargin = Ui.dp(this, 4);
+            item.addView(whoView, whoP);
+        }
         String version = m.optString("version", "");
         TextView when = Ui.text(this, fmtTs(m.optLong("ts"))
                 + (version.isEmpty() ? "" : " · النسخة " + version),
@@ -7806,6 +7838,35 @@ public class MainActivity extends Activity {
             });
         });
         actions.addView(mark);
+        if (senderKnown) {
+            TextView block = adminPill(senderBlocked
+                    ? "رفع الحظر" : "حظر المرسل", false);
+            LinearLayout.LayoutParams blockP =
+                    new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT);
+            blockP.setMarginStart(Ui.dp(this, 8));
+            block.setLayoutParams(blockP);
+            block.setOnClickListener(v -> {
+                if (!senderBlocked
+                        && !"تأكيد الحظر".contentEquals(block.getText())) {
+                    block.setText("تأكيد الحظر");
+                    return;
+                }
+                block.setEnabled(false);
+                Stats.supportBlock(this, id, !senderBlocked, (r, err) -> {
+                    Toast.makeText(this, err == null
+                            ? (senderBlocked ? "رفع الحظر عن المرسل"
+                                    : "حظر المرسل من الدعم")
+                            : "تعذر تنفيذ الحظر",
+                            Toast.LENGTH_SHORT).show();
+                    adminStats = null;
+                    adminStatsError = null;
+                    dashFill(col);
+                });
+            });
+            actions.addView(block);
+        }
         TextView del = adminPill("حذف", false);
         LinearLayout.LayoutParams delP = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -7871,6 +7932,43 @@ public class MainActivity extends Activity {
         box.addView(input, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
+        // موافقة ظاهرة على إرفاق الهوية: مفعّلة افتراضيا حتى يعرف
+        // المسؤول صاحب المشكلة ويحلها بسرعة، والطالب يقدر يطفيها
+        // قبل الإرسال فتصل رسالته مجهولة. الهوية للمسؤول وحده.
+        boolean[] identify = {true};
+        LinearLayout idRow = new LinearLayout(this);
+        idRow.setOrientation(LinearLayout.HORIZONTAL);
+        idRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams idRowP = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        idRowP.topMargin = Ui.dp(this, 12);
+        idRow.setLayoutParams(idRowP);
+        idRow.addView(Ui.text(this, "إرفاق هويتي للمسؤول", 14.5f,
+                Ui.bold(this), Ui.INK), new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView idToggle = chip("مفعّل", true);
+        idRow.addView(idToggle);
+        box.addView(idRow);
+        TextView idNote = Ui.text(this,
+                "سيظهر للمسؤول وحده اسمك ورقم تسجيلك وولايتك مع هذه الرسالة حتى يحل مشكلتك بسرعة. أطفئه إن أردتها مجهولة.",
+                12, Ui.med(this), Ui.FAINT);
+        LinearLayout.LayoutParams idNoteP = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        idNoteP.topMargin = Ui.dp(this, 6);
+        box.addView(idNote, idNoteP);
+        idToggle.setOnClickListener(v -> {
+            identify[0] = !identify[0];
+            idToggle.setText(identify[0] ? "مفعّل" : "مطفأ");
+            idToggle.setBackground(Ui.card(
+                    identify[0] ? Ui.INK : Ui.BEIGE, 0, 999, this));
+            idToggle.setTextColor(identify[0] ? Ui.ON_INK : Ui.INK);
+            idNote.setText(identify[0]
+                    ? "سيظهر للمسؤول وحده اسمك ورقم تسجيلك وولايتك مع هذه الرسالة حتى يحل مشكلتك بسرعة. أطفئه إن أردتها مجهولة."
+                    : "ستصل رسالتك مجهولة: بلا اسم ولا رقم تسجيل ولا ولاية.");
+        });
+        Ui.press(idToggle);
         TextView save = adminButton("إرسال الرسالة");
         save.setOnClickListener(v -> {
             String text = input.getText().toString().trim();
@@ -7879,11 +7977,13 @@ public class MainActivity extends Activity {
                 return;
             }
             save.setText("جاري الإرسال");
-            Stats.sendSupport(this, text, (r, err) -> {
+            Stats.sendSupport(this, text, identify[0], (r, err) -> {
                 save.setText("إرسال الرسالة");
                 if (err != null) {
                     Store.put(this, "supportDraft", text);
-                    Toast.makeText(this, "تعذر الإرسال، حفظت كمسودة",
+                    Toast.makeText(this, "blocked".equals(err)
+                            ? "حظرك المسؤول من رسائل الدعم"
+                            : "تعذر الإرسال، حفظت كمسودة",
                             Toast.LENGTH_LONG).show();
                 } else {
                     Store.remove(this, "supportDraft");
@@ -7894,7 +7994,7 @@ public class MainActivity extends Activity {
         });
         box.addView(save);
         TextView note = Ui.text(this,
-                "رسالتك مجهولة، وإذا رد المسؤول تجد الرد هنا في محادثاتي.",
+                "إذا رد المسؤول تجد الرد هنا في محادثاتي.",
                 12, Ui.med(this), Ui.FAINT);
         LinearLayout.LayoutParams noteP = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -8007,7 +8107,10 @@ public class MainActivity extends Activity {
                     sendFollow.setEnabled(false);
                     Stats.followUpSupport(this, id, text, (r2, err2) -> {
                         Toast.makeText(this, err2 == null
-                                ? "وصلت متابعتك" : "تعذر إرسال المتابعة",
+                                ? "وصلت متابعتك"
+                                : "blocked".equals(err2)
+                                        ? "حظرك المسؤول من رسائل الدعم"
+                                        : "تعذر إرسال المتابعة",
                                 Toast.LENGTH_SHORT).show();
                         renderMySupport(col, convBox);
                     });

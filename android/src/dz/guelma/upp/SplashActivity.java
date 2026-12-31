@@ -25,7 +25,8 @@ public class SplashActivity extends Activity {
         getWindow().setBackgroundDrawable(
                 new android.graphics.drawable.ColorDrawable(Ui.BG));
         Session.migrateLegacy(this);
-        Stats.reportInstallAsync(this);
+        // لا حدث تثبيت من السبلاش: التثبيت يحسب بعد أول دخول ناجح
+        // وولاية معروفة فقط (Stats.reportAsync في الرئيسية).
         boolean loggedIn = Session.hasAccount(this);
         // إيقاظ خادم بحث سكريبد من أول فتح: يستيقظ في الخلفية
         // أثناء تصفح الرئيسية، فالبحث في المكتبة يلقاه جاهزا.

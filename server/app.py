@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """خادم مسؤول UPP: إحصائيات مجهولة، إعلانات، إشعارات، دعم، توقيع GS.
 
-على نمط خادم وجبات الجامعة: التطبيق لا يعتمد عليه في الأساسيات،
-ولا يصله اسم ولا رقم تسجيل أبدا — معرف تثبيت عشوائي ونسخة وولاية فقط.
+على نمط خادم وجبات الجامعة: التطبيق لا يعتمد عليه في الأساسيات.
+الإحصائيات مجهولة (معرف تثبيت عشوائي ونسخة وولاية، ولا تحسب إلا
+بعد دخول ناجح بولاية معروفة). هوية مرسل الدعم (اسم/رقم تسجيل/
+ولاية) لا تصل إلا بموافقة الطالب الظاهرة في شاشة الدعم، وتخزن
+مع رسالته وتظهر للمسؤول وحده في نقاط المسؤول المحمية، أبدا في
+نقطة عامة، وبلا كلمة سر.
 
 التشغيل: ADMIN_PASSWORD=... python3 app.py  (المنفذ من PORT، افتراضي 8080)
 النشر: Render خدمة ويب بايثون. البيانات في Neon Postgres عبر
@@ -81,6 +85,7 @@ POST_PATHS = {"/api/events", "/api/support", "/api/support/replies",
               "/api/admin/announcements", "/api/admin/notifications",
               "/api/admin/support/reply", "/api/admin/support/read",
               "/api/admin/support/delete", "/api/admin/support/bulk",
+              "/api/admin/support/block",
               "/api/admin/history/delete", "/api/admin/identity",
               "/api/admin/identity/check"}
 
@@ -97,7 +102,10 @@ SCHEMA = """
     CREATE TABLE IF NOT EXISTS support(
         id {serial}, install_id TEXT, text TEXT, ts BIGINT,
         is_read INTEGER DEFAULT 0, thread_hash TEXT, client_id TEXT,
-        version TEXT);
+        version TEXT, sender_name TEXT, sender_reg TEXT,
+        sender_wilaya TEXT, sender_install_hash TEXT);
+    CREATE TABLE IF NOT EXISTS support_blocks(
+        block_key TEXT PRIMARY KEY, ts BIGINT);
     CREATE TABLE IF NOT EXISTS support_replies(
         id {serial}, support_id INTEGER, sender TEXT, text TEXT,
         ts BIGINT, client_id TEXT);
@@ -229,7 +237,11 @@ class Conn:
             # يخزن بهاشه فقط، والردود في جدولها، والمقروء علم.
             for col, typ in (("is_read", "INTEGER DEFAULT 0"),
                              ("thread_hash", "TEXT"),
-                             ("client_id", "TEXT"), ("version", "TEXT")):
+                             ("client_id", "TEXT"), ("version", "TEXT"),
+                             ("sender_name", "TEXT"),
+                             ("sender_reg", "TEXT"),
+                             ("sender_wilaya", "TEXT"),
+                             ("sender_install_hash", "TEXT")):
                 self.cur.execute(
                     f"ALTER TABLE support ADD COLUMN IF NOT EXISTS "
                     f"{col} {typ}")
@@ -276,7 +288,11 @@ class Conn:
                 "PRAGMA table_info(support)")]
             for col, typ in (("is_read", "INTEGER DEFAULT 0"),
                              ("thread_hash", "TEXT"),
-                             ("client_id", "TEXT"), ("version", "TEXT")):
+                             ("client_id", "TEXT"), ("version", "TEXT"),
+                             ("sender_name", "TEXT"),
+                             ("sender_reg", "TEXT"),
+                             ("sender_wilaya", "TEXT"),
+                             ("sender_install_hash", "TEXT")):
                 if col not in cols:
                     self.raw.execute(
                         f"ALTER TABLE support ADD COLUMN {col} {typ}")
@@ -597,7 +613,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/health":
             return self.reply(200, {"ok": True, "supportReplies": True,
                                         "installsFix": True, "auditFix": True,
-                                        "risksFix": True, "statsFix": True})
+                                        "risksFix": True, "statsFix": True,
+                                        "installAfterLogin": True,
+                                        "supportIdentity": True})
         if path in POST_PATHS:
             return self.reply_method_not_allowed("POST")
         if self.is_admin_path(path):
@@ -668,24 +686,10 @@ class Handler(BaseHTTPRequestHandler):
         today = date.today().isoformat()
         week = (date.today() - timedelta(days=7)).isoformat()
         f = self.TEST_FILTER
-        installs = conn.execute(
-            f"SELECT COUNT(DISTINCT install_id) n FROM events "
-            f"WHERE {f}", (self.TEST_PATTERN,)).fetchone()["n"]
-        logins_today = conn.execute(
-            f"SELECT COUNT(DISTINCT install_id) n FROM events "
-            f"WHERE event='login' AND day=? AND {f}",
-            (today, self.TEST_PATTERN)).fetchone()["n"]
-        active_week = conn.execute(
-            f"SELECT COUNT(DISTINCT install_id) n FROM events "
-            f"WHERE day>=? AND {f}",
-            (week, self.TEST_PATTERN)).fetchone()["n"]
-        # لكل معرف تثبيت: أحدث نسخة، وآخر ولاية غير فارغة (حدث قبل
-        # الدخول بلا ولاية كان يمسح ولاية معروفة فيظهر «غير معروفة»
-        # رغم أن الهاتف معروف الولاية من حدث سابق)، وأول/آخر ظهور.
-        # العداد يعد معرفات تثبيت مجهولة: إعادة التثبيت أو مسح
-        # البيانات يولد معرفا جديدا فيعد ثانية، والتحديث على نفس
-        # الهاتف لا يزيد العدد، وفتح التطبيق بلا دخول يحسب تثبيتا
-        # من السبلاش ولا يحسب نشاط اليوم إلا بحدث دخول.
+        # التثبيت لا يحسب إلا بحدث install وولاية معروفة معا:
+        # أحداث السبلاش قبل الدخول (ولاية مجهولة) من النسخ القديمة
+        # لا تعد تثبيتا ولا نشاطا حتى يصل نفس المعرف بولايته بعد
+        # دخول ناجح، فتختفي «غير معروفة» من اللوحة نهائيا.
         versions, wilayas, detail = {}, {}, []
         rows = conn.execute(
             f"SELECT install_id, event, version, wilaya, day, ts "
@@ -697,8 +701,9 @@ class Handler(BaseHTTPRequestHandler):
                 "firstDay": r["day"], "lastDay": r["day"],
                 "firstVersion": r["version"] or "",
                 "version": "", "wilaya": "",
-                "installs": 0, "loginDays": set()})
+                "installs": 0, "loginDays": set(), "days": set()})
             d["lastDay"] = r["day"]
+            d["days"].add(r["day"])
             if r["version"]:
                 d["version"] = r["version"]
             w = (r["wilaya"] or "").strip()
@@ -708,12 +713,18 @@ class Handler(BaseHTTPRequestHandler):
                 d["installs"] += 1
             elif r["event"] == "login":
                 d["loginDays"].add(r["day"])
+        qualified = {i: d for i, d in by_id.items()
+                     if d["installs"] > 0 and d["wilaya"]}
+        installs = len(qualified)
+        logins_today = sum(1 for d in qualified.values()
+                           if today in d["loginDays"])
+        active_week = sum(1 for d in qualified.values()
+                          if any(day >= week for day in d["days"]))
         for install_id, d in sorted(
-                by_id.items(), key=lambda kv: kv[1]["firstDay"]):
+                qualified.items(), key=lambda kv: kv[1]["firstDay"]):
             v = d["version"] or "غير معروفة"
             versions[v] = versions.get(v, 0) + 1
-            w = d["wilaya"] or "غير معروفة"
-            wilayas[w] = wilayas.get(w, 0) + 1
+            wilayas[d["wilaya"]] = wilayas.get(d["wilaya"], 0) + 1
             detail.append({
                 # بصمة قصيرة للتمييز في اللوحة، لا المعرف نفسه
                 "id": hashlib.sha256(
@@ -818,6 +829,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.handle_admin_support_delete(conn, data)
             if path == "/api/admin/support/bulk":
                 return self.handle_admin_support_bulk(conn, data)
+            if path == "/api/admin/support/block":
+                return self.handle_admin_support_block(conn, data)
             if path == "/api/admin/history/delete":
                 return self.handle_admin_history_delete(conn, data)
             return self.reply(404, {"ok": False, "error": "not_found"})
@@ -843,9 +856,9 @@ class Handler(BaseHTTPRequestHandler):
         if isinstance(version_code, bool) or not isinstance(
                 version_code, int) or not 0 <= version_code <= 1000000:
             return self.reply(400, {"ok": False, "error": "bad_version_code"})
-        # الولاية معلومة اختيارية: قيمة غير رقمية (اسم أو "24.0" من
-        # كاش قديم) تسقط وحدها ولا تسقط حدث التثبيت/الدخول كله،
-        # وإلا بقي هاتف كامل خارج العدد نهائيا بلا أي خطأ ظاهر.
+        # الولاية إجبارية: حدث بلا ولاية (سبلاش قبل الدخول من نسخة
+        # قديمة) يرفض ولا يخزن، فلا يولد تثبيتا مجهول الولاية.
+        # العميل لا يعلم «أرسل» عند الرفض، فيعيد بعد الدخول بولايته.
         wilaya = data.get("wilaya", "")
         if isinstance(wilaya, int) and not isinstance(wilaya, bool) \
                 and 1 <= wilaya <= 99:
@@ -855,6 +868,9 @@ class Handler(BaseHTTPRequestHandler):
             wilaya = str(int(wilaya.strip()))
         else:
             wilaya = ""
+        if not wilaya:
+            return self.reply(400, {"ok": False,
+                                    "error": "wilaya_required"})
         conn = db()
         try:
             conn.execute(
@@ -884,10 +900,64 @@ class Handler(BaseHTTPRequestHandler):
             return value
         return False
 
+    @staticmethod
+    def _sender_identity(data, install_id):
+        """هوية مرسل الدعم بموافقة الطالب، منظفة ومحدودة.
+
+        قيمة فاسدة تسقط وحدها ولا تسقط الرسالة. بلا أي حقل هوية
+        ترجع كلها فارغة (رسالة مجهولة). معرف التثبيت يخزن بهاشه
+        فقط لحظر المسيء، لا خاما.
+        """
+        name = data.get("senderName")
+        if not isinstance(name, str) or CONTROL_RE.search(name):
+            name = ""
+        name = " ".join(name.split())[:80]
+        reg = data.get("senderReg")
+        reg = reg.strip() if isinstance(reg, str) else ""
+        if not re.fullmatch(r"[0-9]{4,20}", reg):
+            reg = ""
+        wilaya = data.get("senderWilaya")
+        if isinstance(wilaya, int) and not isinstance(wilaya, bool) \
+                and 1 <= wilaya <= 99:
+            wilaya = str(wilaya)
+        elif isinstance(wilaya, str) \
+                and WILAYA_RE.fullmatch(wilaya.strip()) \
+                and 1 <= int(wilaya.strip()) <= 99:
+            wilaya = str(int(wilaya.strip()))
+        else:
+            wilaya = ""
+        identified = bool(name or reg or wilaya)
+        install_hash = (hashlib.sha256(install_id.encode()).hexdigest()
+                        if identified and install_id else "")
+        if not identified:
+            return "", "", "", ""
+        return name, reg, wilaya, install_hash
+
+    @staticmethod
+    def _block_keys(reg, install_hash):
+        keys = []
+        if reg:
+            keys.append("reg:" + hashlib.sha256(
+                reg.encode()).hexdigest())
+        if install_hash:
+            keys.append("install:" + install_hash)
+        return keys
+
+    def _sender_blocked(self, conn, reg, install_hash):
+        keys = self._block_keys(reg, install_hash)
+        if not keys:
+            return False
+        marks = ",".join("?" for _ in keys)
+        row = conn.execute(
+            f"SELECT block_key FROM support_blocks "
+            f"WHERE block_key IN ({marks})", tuple(keys)).fetchone()
+        return row is not None
+
     def handle_support(self, data):
-        # على نمط وجبات الجامعة: رسالة مجهولة، سر محادثة عشوائي
-        # من هاتف الطالب يخزن بهاشه فقط، وبه وحده يقرأ الرد.
-        # installId يقبل من النسخ القديمة ولا يخزن في الرسائل الجديدة.
+        # على نمط وجبات الجامعة: سر محادثة عشوائي من هاتف الطالب
+        # يخزن بهاشه فقط، وبه وحده يقرأ الرد. الهوية ترفق فقط إن
+        # أرسلها التطبيق بموافقة الطالب الظاهرة، وتظهر للمسؤول
+        # وحده. installId الخام لا يخزن، هاشه فقط عند الإرفاق.
         install_id = self._uuid_or_none(data.get("installId"))
         thread_id = self._uuid_or_none(data.get("threadId"))
         client_id = self._uuid_or_none(data.get("clientId"))
@@ -904,8 +974,11 @@ class Handler(BaseHTTPRequestHandler):
             version = ""
         thread_hash = (hashlib.sha256(thread_id.encode()).hexdigest()
                        if thread_id else None)
+        sender = self._sender_identity(data, install_id)
         conn = db()
         try:
+            if self._sender_blocked(conn, sender[1], sender[3]):
+                return self.reply(403, {"ok": False, "error": "blocked"})
             if client_id:
                 row = conn.execute(
                     "SELECT id FROM support WHERE client_id=?",
@@ -917,10 +990,12 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 cur = conn.execute(
                     "INSERT INTO support(install_id,text,ts,is_read,"
-                    "thread_hash,client_id,version) VALUES(?,?,?,0,?,?,?)"
+                    "thread_hash,client_id,version,sender_name,"
+                    "sender_reg,sender_wilaya,sender_install_hash) "
+                    "VALUES(?,?,?,0,?,?,?,?,?,?,?)"
                     + returning,
                     ("", text, int(time.time()), thread_hash, client_id,
-                     version))
+                     version, sender[0], sender[1], sender[2], sender[3]))
                 row_id = cur.fetchone()["id"] if conn.pg else cur.lastrowid
                 conn.commit()
             except Exception:
@@ -944,7 +1019,8 @@ class Handler(BaseHTTPRequestHandler):
                 thread_id):
             return None
         row = conn.execute(
-            "SELECT id,text,ts,thread_hash FROM support WHERE id=?",
+            "SELECT id,text,ts,thread_hash,sender_name,sender_reg,"
+            "sender_wilaya,sender_install_hash FROM support WHERE id=?",
             (support_id,)).fetchone()
         if not row or not row["thread_hash"]:
             return None
@@ -1003,6 +1079,14 @@ class Handler(BaseHTTPRequestHandler):
                 conn, data.get("id"), data.get("threadId"))
             if row is None:
                 return self.reply(404, {"ok": False, "error": "not_found"})
+            install_id = self._uuid_or_none(data.get("installId"))
+            sender = self._sender_identity(
+                data, install_id if install_id else None)
+            # الحظر يفحص بهوية المحادثة الأصلية وبالمرفقة معا
+            if self._sender_blocked(conn, row["sender_reg"] or "",
+                                    row["sender_install_hash"] or "") \
+                    or self._sender_blocked(conn, sender[1], sender[3]):
+                return self.reply(403, {"ok": False, "error": "blocked"})
             if client_id:
                 dup = conn.execute(
                     "SELECT id FROM support_replies WHERE client_id=?",
@@ -1014,8 +1098,17 @@ class Handler(BaseHTTPRequestHandler):
                     "INSERT INTO support_replies(support_id,sender,text,ts,"
                     "client_id) VALUES(?,'student',?,?,?)",
                     (row["id"], text, int(time.time()), client_id))
-                conn.execute(
-                    "UPDATE support SET is_read=0 WHERE id=?", (row["id"],))
+                if sender[0] or sender[1] or sender[2]:
+                    conn.execute(
+                        "UPDATE support SET is_read=0,sender_name=?,"
+                        "sender_reg=?,sender_wilaya=?,"
+                        "sender_install_hash=? WHERE id=?",
+                        (sender[0], sender[1], sender[2], sender[3],
+                         row["id"]))
+                else:
+                    conn.execute(
+                        "UPDATE support SET is_read=0 WHERE id=?",
+                        (row["id"],))
                 conn.commit()
             except Exception:
                 conn.rollback()
@@ -1042,14 +1135,25 @@ class Handler(BaseHTTPRequestHandler):
             "SELECT COUNT(*) n FROM support WHERE COALESCE(is_read,0)=0"
         ).fetchone()["n"]
         rows = conn.execute(
-            "SELECT id,text,ts,is_read,thread_hash,version FROM support "
+            "SELECT id,text,ts,is_read,thread_hash,version,sender_name,"
+            "sender_reg,sender_wilaya,sender_install_hash FROM support "
             "ORDER BY id DESC LIMIT ? OFFSET ?",
             (limit, offset)).fetchall()
         replies = self._replies_for(conn, [r["id"] for r in rows])
+        blocked_keys = {r["block_key"] for r in conn.execute(
+            "SELECT block_key FROM support_blocks").fetchall()}
         messages = [{
             "id": r["id"], "text": r["text"], "ts": r["ts"],
             "read": bool(r["is_read"]), "canReply": bool(r["thread_hash"]),
             "version": r["version"] or "",
+            # هوية المرسل للمسؤول وحده: هذه النقطة خلف كلمة مروره
+            "senderName": r["sender_name"] or "",
+            "senderReg": r["sender_reg"] or "",
+            "senderWilaya": r["sender_wilaya"] or "",
+            "senderBlocked": any(
+                k in blocked_keys for k in self._block_keys(
+                    r["sender_reg"] or "",
+                    r["sender_install_hash"] or "")),
             "replies": replies.get(r["id"], []),
         } for r in rows]
         has_more = offset + len(messages) < total
@@ -1106,6 +1210,41 @@ class Handler(BaseHTTPRequestHandler):
                           "وصلك رد من المسؤول، افتح قسم الدعم",
                           "sup-" + str(new_id), topic=topic, kind="support")
         return self.reply(200, {"ok": True, "id": new_id, "pushed": pushed})
+
+    def handle_admin_support_block(self, conn, data):
+        """حظر مرسل رسالة مسيئة برقم تسجيله/جهازه، أو رفع الحظر."""
+        support_id = data.get("id")
+        if isinstance(support_id, bool) or not isinstance(support_id, int):
+            return self.reply(400, {"ok": False, "error": "bad_id"})
+        row = conn.execute(
+            "SELECT sender_reg,sender_install_hash FROM support "
+            "WHERE id=?", (support_id,)).fetchone()
+        if row is None:
+            return self.reply(404, {"ok": False, "error": "not_found"})
+        keys = self._block_keys(row["sender_reg"] or "",
+                                row["sender_install_hash"] or "")
+        if not keys:
+            return self.reply(400, {"ok": False, "error": "no_sender"})
+        if data.get("blocked"):
+            for key in keys:
+                if conn.pg:
+                    conn.execute(
+                        "INSERT INTO support_blocks(block_key,ts) "
+                        "VALUES(?,?) ON CONFLICT(block_key) DO NOTHING",
+                        (key, int(time.time())))
+                else:
+                    conn.execute(
+                        "INSERT OR IGNORE INTO support_blocks"
+                        "(block_key,ts) VALUES(?,?)",
+                        (key, int(time.time())))
+        else:
+            marks = ",".join("?" for _ in keys)
+            conn.execute(
+                f"DELETE FROM support_blocks WHERE block_key IN ({marks})",
+                tuple(keys))
+        conn.commit()
+        return self.reply(200, {"ok": True,
+                                "blocked": bool(data.get("blocked"))})
 
     def handle_admin_support_read(self, conn, data):
         support_id = data.get("id")

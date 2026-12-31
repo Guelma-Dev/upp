@@ -17,8 +17,9 @@ import java.util.UUID;
 
 /**
  * إبلاغ إحصائيات مجهول خفيف لخادم المسؤول (server/ على نمط وجبات الجامعة):
- * معرف تثبيت عشوائي، حدث تثبيت/دخول، نسخة التطبيق، والولاية إن عرفت.
- * لا اسم ولا رقم تسجيل ولا أي معرف شخصي يرسل أبدا.
+ * معرف تثبيت عشوائي، حدث تثبيت/دخول، نسخة التطبيق، والولاية.
+ * الإحصائيات بلا اسم ولا رقم تسجيل. الهوية ترسل مع رسالة الدعم
+ * فقط إن وافق الطالب صراحة في شاشة الدعم (sendSupport).
  * بلا خادم مضبوط لا يرسل شيء، واللوحة تقول ذلك صراحة.
  */
 final class Stats {
@@ -56,26 +57,26 @@ final class Stats {
 
     private static final java.util.concurrent.atomic.AtomicBoolean reporting =
             new java.util.concurrent.atomic.AtomicBoolean(false);
-    private static final java.util.concurrent.atomic.AtomicBoolean loginPending =
+    private static final java.util.concurrent.atomic.AtomicBoolean reportPending =
             new java.util.concurrent.atomic.AtomicBoolean(false);
 
     /**
-     * عند أول فتح للتطبيق ولو قبل تسجيل الدخول: حدث التثبيت مرة لكل
-     * نسخة. كان الإبلاغ في MainActivity برك، فمن ثبت وفتح وبقي في
-     * شاشة الدخول لا يحسب أبدا. نسخة الاختبار بحزمة مختلفة لا تبلغ.
+     * حدث التثبيت (مرة لكل نسخة) وحدث الدخول (مرة في اليوم) لا
+     * يرسلان إلا بعد دخول ناجح وولاية معروفة من بيانات الطالب.
+     * قبل الدخول (السبلاش/شاشة الدخول) لا يرسل شيء، فلا تظهر
+     * تثبيتات «غير معروفة» الولاية في اللوحة. إن لم تعرف الولاية
+     * بعد (أول دخول قبل اكتمال الجلب) يؤجل الإبلاغ بلا تعليم
+     * «أرسل»، ويعاد بعد تحديث البيانات وفي كل فتح لاحق حتى يصل
+     * بالولاية. نسخة الاختبار بحزمة مختلفة لا تبلغ.
      */
-    static void reportInstallAsync(Context c) { report(c, false); }
-
-    /** عند فتح التطبيق بجلسة صالحة: تثبيت مرة لكل نسخة، ودخول مرة في اليوم. */
-    static void reportAsync(Context c) { report(c, true); }
-
-    private static void report(Context c, boolean withLogin) {
+    static void reportAsync(Context c) {
         final Context app = c.getApplicationContext();
         if (serverUrl(app).isEmpty()) return;
         if (!"dz.guelma.upp".equals(app.getPackageName())) return;
+        if (!Session.hasAccount(app)) return;
+        if (normalizeWilaya(Meals.wilaya(app)).isEmpty()) return;
         if (!reporting.compareAndSet(false, true)) {
-            // إبلاغ السبلاش جارٍ: حدث الدخول لا يضيع، ينفذ بعده.
-            if (withLogin) loginPending.set(true);
+            reportPending.set(true);
             return;
         }
         new Thread(() -> {
@@ -85,8 +86,8 @@ final class Stats {
                 if (p.getInt("install_sent_code", 0) != code) {
                     if (send(app, "install")) p.edit()
                             .putInt("install_sent_code", code).apply();
+                    else return;
                 }
-                if (!withLogin) return;
                 String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US)
                         .format(new Date());
                 if (!today.equals(p.getString("login_sent_day", ""))) {
@@ -95,7 +96,7 @@ final class Stats {
                 }
             } finally {
                 reporting.set(false);
-                if (loginPending.getAndSet(false)) report(app, true);
+                if (reportPending.getAndSet(false)) reportAsync(app);
             }
         }).start();
     }
@@ -118,7 +119,8 @@ final class Stats {
             body.put("version", Updater.installedName(c));
             body.put("versionCode", Updater.installedCode(c));
             String wilaya = normalizeWilaya(Meals.wilaya(c));
-            if (!wilaya.isEmpty()) body.put("wilaya", wilaya);
+            if (wilaya.isEmpty()) return false;
+            body.put("wilaya", wilaya);
             // خادم Render المجاني ينام واستيقاظه يفوت مهلة القراءة
             // القديمة (20 ثانية)، فكان أول إبلاغ بعد النوم يضيع ولا
             // يعاد إلا عند إعادة إنشاء الشاشة. مهلة أطول و3 محاولات
@@ -223,7 +225,8 @@ final class Stats {
     // ------------------------------------------------ دعم قابل للرد
     // على نمط وجبات الجامعة: كل رسالة بسر محادثة عشوائي يبقى في
     // هذا الهاتف مشفرا (Store)، والخادم يخزن هاشه فقط، وبه وحده
-    // يقرأ الطالب رد المسؤول ويرسل متابعة. بلا اسم ولا رقم تسجيل.
+    // يقرأ الطالب رد المسؤول ويرسل متابعة. الهوية ترفق بموافقة
+    // الطالب الظاهرة فقط وتظهر للمسؤول وحده.
 
     private static JSONArray supportThreads(Context c) {
         try {
@@ -236,7 +239,8 @@ final class Stats {
         Store.put(c, "supportThreads", a.toString());
     }
 
-    private static void rememberThread(Context c, long id, String secret) {
+    private static void rememberThread(Context c, long id, String secret,
+                                       boolean identified) {
         JSONArray a = supportThreads(c);
         JSONArray out = new JSONArray();
         try {
@@ -244,6 +248,7 @@ final class Stats {
             t.put("id", id);
             t.put("secret", secret);
             t.put("seen", 0);
+            t.put("identified", identified);
             out.put(t);
             for (int i = 0; i < a.length() && out.length() < 20; i++) {
                 JSONObject o = a.optJSONObject(i);
@@ -267,8 +272,40 @@ final class Stats {
         }
     }
 
-    /** رسالة دعم من الطالب: مجهولة، بسر محادثة ومعرف إرسال للمنع من التكرار. */
-    static void sendSupport(Context c, String text, Done done) {
+    /**
+     * هوية مرسل الدعم كما تظهر للمسؤول وحده إن وافق الطالب في
+     * شاشة الدعم: الاسم ورقم التسجيل والولاية ومعرف التثبيت
+     * (لحظر المسيء). لا كلمة سر أبدا، ولا ترسل في الإحصائيات.
+     */
+    private static void putSupportIdentity(Context c, JSONObject b)
+            throws Exception {
+        String name = Identity.fullNameAr(c);
+        if (name != null) {
+            name = name.replaceAll("[\\p{Cc}]", " ").trim();
+            if (name.length() > 80) name = name.substring(0, 80).trim();
+            if (!name.isEmpty()) b.put("senderName", name);
+        }
+        String reg = Store.pick(Identity.currentCard(c),
+                "numeroInscription");
+        if (reg.isEmpty()) {
+            String[] vault = Session.readVault(c);
+            if (vault != null && vault.length > 0) reg = vault[0];
+        }
+        reg = reg == null ? "" : reg.replaceAll("\\D", "");
+        if (reg.length() > 20) reg = reg.substring(0, 20);
+        if (!reg.isEmpty()) b.put("senderReg", reg);
+        String wilaya = normalizeWilaya(Meals.wilaya(c));
+        if (!wilaya.isEmpty()) b.put("senderWilaya", wilaya);
+        b.put("installId", installId(c));
+    }
+
+    /**
+     * رسالة دعم من الطالب، بسر محادثة ومعرف إرسال للمنع من
+     * التكرار. identified=true فقط بموافقة ظاهرة في شاشة الدعم:
+     * عندها ترفق الهوية للمسؤول وحده. false = مجهولة كيما قبل.
+     */
+    static void sendSupport(Context c, String text, boolean identified,
+                            Done done) {
         try {
             final String secret = UUID.randomUUID().toString();
             JSONObject b = new JSONObject();
@@ -276,9 +313,10 @@ final class Stats {
             b.put("threadId", secret);
             b.put("clientId", UUID.randomUUID().toString());
             b.put("version", Updater.installedName(c));
+            if (identified) putSupportIdentity(c, b);
             call(c, "POST", "/api/support", b, (r, err) -> {
                 if (err == null && r != null && r.optLong("id") > 0)
-                    rememberThread(c, r.optLong("id"), secret);
+                    rememberThread(c, r.optLong("id"), secret, identified);
                 done.onDone(r, err);
             });
         } catch (Exception e) { done.onDone(null, "error"); }
@@ -309,15 +347,21 @@ final class Stats {
         } catch (Exception e) { done.onDone(null, "error"); }
     }
 
-    /** متابعة الطالب في محادثته نفسها. */
+    /**
+     * متابعة الطالب في محادثته نفسها. الهوية تحدث فقط إن كانت
+     * المحادثة مرفقة الهوية بموافقته من أول رسالة.
+     */
     static void followUpSupport(Context c, long id, String text, Done done) {
         try {
             String secret = "";
+            boolean identified = false;
             JSONArray a = supportThreads(c);
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.optJSONObject(i);
-                if (o != null && o.optLong("id") == id)
+                if (o != null && o.optLong("id") == id) {
                     secret = o.optString("secret");
+                    identified = o.optBoolean("identified", false);
+                }
             }
             if (secret.isEmpty()) { done.onDone(null, "error"); return; }
             JSONObject b = new JSONObject();
@@ -325,6 +369,7 @@ final class Stats {
             b.put("threadId", secret);
             b.put("text", text);
             b.put("clientId", UUID.randomUUID().toString());
+            if (identified) putSupportIdentity(c, b);
             call(c, "POST", "/api/support/followup", b, done);
         } catch (Exception e) { done.onDone(null, "error"); }
     }
@@ -424,6 +469,17 @@ final class Stats {
             b.put("action", action);
             b.put("scope", scope);
             call(c, "POST", "/api/admin/support/bulk", b, done);
+        } catch (Exception e) { done.onDone(null, "error"); }
+    }
+
+    /** حظر مرسل رسالة دعم مسيء (برقم تسجيله/جهازه) أو رفع الحظر. */
+    static void supportBlock(Context c, long id, boolean blocked,
+                             Done done) {
+        try {
+            JSONObject b = new JSONObject();
+            b.put("id", id);
+            b.put("blocked", blocked);
+            call(c, "POST", "/api/admin/support/block", b, done);
         } catch (Exception e) { done.onDone(null, "error"); }
     }
 
